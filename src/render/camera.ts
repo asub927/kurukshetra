@@ -1,6 +1,6 @@
 import { ARENA } from '../sim/fight.ts';
 
-const EDGE = ARENA + 1.05;
+export const EDGE = ARENA + 1.05;
 /** Side-on camera. x and y are the point at the middle of the screen in metres, s is pixels per metre. */
 export class Camera {
   x = 0; y = 1.15; s = 200; w = 1280; h = 720; trauma = 0; still = false;

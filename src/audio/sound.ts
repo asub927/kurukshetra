@@ -1,6 +1,6 @@
 /** All music and effects are synthesised with Web Audio; only the narration is recorded. */
 type Ctx = AudioContext;
-const VO = ['intro1', 'intro2', 'signal', 'broken', 'held', 'whatif', 'balarama'] as const;
+const VO = ['o_lake', 'o_call', 'o_rest', 'o_rise', 'o_rama', 'o_field', 'o_dare', 'o_vow', 'signal', 'broken', 'e_foot', 'balarama', 'held', 'e_sign', 'e_heaven', 'e_flowers', 'whatif'] as const;
 export type Line = (typeof VO)[number];
 
 export class Sound {

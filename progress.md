@@ -15,3 +15,9 @@ Follow-up prompt: go ahead with items 1 to 4 of the self check and state the rul
 
 - Done: slower grabs that can be broken, parry rest of half a second, rising strike that ducks leaping blows, a computer opponent that answers grabs, leaps and repeated light blows, and tests that fail if a one-trick tactic wins.
 - Still open: practice mode, button remapping, controller vibration, shake setting, sound variety. Novice can still be beaten by repeating light blows, on purpose.
+
+Follow-up prompt: Shalya Parva opening and ending, Samantapanchaka as the ground, onlookers who do not feel like an image roll; explore fighters moved by code.
+
+- Done: live opening (10 shots) and endings, new ground, onlookers with their own reactions, 17 narration lines, old panels and onlooker drawings removed.
+- Explored only: `tools/lab.html` runs a jointed Bhima beside the drawn one on the same rules. The fight still uses the drawings.
+- Not judged: narration by ear, a real phone. Robed figures have one-piece bodies, so they glide when they walk. Nakula and Sahadeva are not shown.

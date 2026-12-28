@@ -11,6 +11,8 @@ export class Fx {
   ring(x: number, y: number): void { this.rings.push({ x, y, t: 0 }); }
   sparks(x: number, y: number, dir: number, n: number, col = '#ffd34d'): void { for (let i = 0; i < n; i++) this.bits.push({ k: 'shard', x, y, vx: dir * (1 + R() * 5) + (R() - 0.5) * 3, vy: (R() - 0.25) * 6, a: R() * 6, va: 0, s: 0.05 + R() * 0.09, t: 0, life: 0.18 + R() * 0.24, col }); }
   blood(x: number, y: number, dir: number, n: number): void { for (let i = 0; i < n; i++) this.bits.push({ k: 'drop', x, y, vx: dir * (0.6 + R() * 3) + (R() - 0.5), vy: 0.6 + R() * 2.8, a: 0, va: 0, s: 0.016 + R() * 0.026, t: 0, life: 0.45 + R() * 0.3, col: '#c4161c' }); }
+  /** Water or blood running off someone. */
+  drip(x: number, y: number, col: string): void { this.bits.push({ k: 'drop', x, y, vx: (R() - 0.5) * 0.3, vy: 0, a: 0, va: 0, s: 0.01 + R() * 0.01, t: 0, life: 0.55, col }); }
   /** `dir` throws the dust one way, as heels do. */
   dust(x: number, n: number, p: number, dir = 0): void { for (let i = 0; i < n; i++) this.bits.push({ k: 'puff', x: x + (R() - 0.5) * 0.5 * p, y: 0.03, vx: (R() - 0.5) * 2.6 * p + dir * (0.8 + R() * 2.2), vy: 0.2 + R() * 0.7 * p, a: 0, va: 0, s: (0.03 + R() * 0.045) * (0.35 + p * 0.75), t: 0, life: 0.3 + R() * 0.3, col: R() < 0.5 ? '#e8a877' : '#d18a60' }); }
   slam(x: number, p: number): void { this.dust(x, Math.round(14 * p), 1.6 * p); for (let i = 0; i < 9 * p; i++) this.bits.push({ k: 'clod', x: x + (R() - 0.5) * 0.8, y: 0.05, vx: (R() - 0.5) * 4, vy: 1.5 + R() * 3 * p, a: R() * 6, va: (R() - 0.5) * 14, s: 0.02 + R() * 0.04, t: 0, life: 0.7, col: '#8a4632' }); }

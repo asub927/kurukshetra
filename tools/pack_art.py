@@ -1,5 +1,6 @@
 """Packs cut-out drawings into public/art: named poses, matched scale, foot anchors, mace positions.
-Usage: python3 tools/pack_art.py <folder with cut/ and the 16:9 panels>"""
+Usage: python3 tools/pack_art.py <folder with cut/ and the title art>
+This empties public/art first, so run pack_rigs.py after it."""
 import json, os, shutil, sys
 import numpy as np
 from PIL import Image, ImageFilter
@@ -31,18 +32,13 @@ for who in ('bhima', 'dury'):
             sx, sy = ((MACE[who][name][0] - i % 3 * 357.33) * f, (MACE[who][name][1] - i // 3 * 357.33) * f) if sheet != 'x' else (985, 376)
             _, _, x0, y0 = box[f'{who}_{src}']; e['m'] = [round((sx - x0 - ax) / k, 3), round((h - (sy - y0)) / k, 3)]
         atlas[f'{who}_{name}'] = e; save(im, f'{who}_{name}')
-for s, t in (('crowd1', 'a'), ('crowd2', 'b')):
-    for q, n in enumerate(('krishna', 'arjuna', 'yudhishthira', 'balarama')):
-        im = Image.open(f'{SRC}/cut/{s}_{q}.png'); a = np.asarray(im)[..., 3] > 128; h, w = a.shape; xs = np.where(a[int(h * .95):])[1]
-        atlas[f'{n}_{t}'] = dict(w=round(w / PPM, 4), h=round(h / PPM, 4), ax=round((xs.min() + xs.max()) / 2 / w, 4)); save(im.resize((round(w * .75), round(h * .75)), Image.LANCZOS), f'{n}_{t}')
 near = Image.open(f'{SRC}/cut/near.png'); al = np.asarray(near)[..., 3]; top = int(np.where((al > 128).sum(1) > 20)[0][0]); lip = int(np.where((al > 128).mean(1) > .97)[0][0]); print('near', near.size, top, lip)
 near = near.crop((0, top, near.width, near.height)); W = 4096; f = W / near.width; near = near.resize((W, round(near.height * f)), Image.LANCZOS); g = np.asarray(near).astype(np.float32); g[..., :3] = np.clip(g[..., :3] * [1.18, 1.52, 1.34], 0, 255); near = Image.fromarray(g.astype(np.uint8), 'RGBA').filter(ImageFilter.UnsharpMask(2, 70, 2)); save(near, 'near'); atlas['near'] = dict(w=1, h=round(near.height / W, 4), ax=round((lip - top) * f / near.height, 4))
 r = Image.open(f'{SRC}/cut/reeds.png')
 for n, b in (('reedL', (0, 0, r.width // 2, r.height)), ('reedR', (r.width // 2, 0, r.width, r.height))):
     c = r.crop(b); c = c.crop(c.getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()); atlas[n] = dict(w=round(c.width / c.height, 4), h=1, ax=.5); save(c.resize((round(c.width * 900 / c.height), 900), Image.LANCZOS), n)
 save(Image.open(f'{SRC}/far.jpg').convert('RGB'), 'far')
-for n, f in dict(title='p_title2', lake='p_lake', hall='p_hall', vow='p_vow', signal='p_signal', blow='p_blow', fallen='p_fallen', balarama='p_balarama', whatif='p_whatif').items():
-    save(Image.open(f'{SRC}/{f}.jpg').convert('RGB').resize((2240, 1260), Image.LANCZOS), 'p_' + n)
+save(Image.open(f'{SRC}/p_title2.jpg').convert('RGB').resize((2240, 1260), Image.LANCZOS), 'p_title')
 t = Image.open(f'{SRC}/p_title2.jpg').convert('RGB'); s = t.width / 1430
 for n, (x, y, z) in dict(bhima=(712, 208, 200), duryodhana=(1112, 122, 200)).items():
     c = t.crop([round(v * s) for v in (x, y, x + z, y + z)]).resize((256, 256), Image.LANCZOS)

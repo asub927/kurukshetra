@@ -1,6 +1,6 @@
 # Kurukshetra: The Last Duel
 
-A hand-drawn 2D fighting game for the browser. Bhima and Duryodhana settle the war with maces beside the Dvaipayana lake at dusk, with Krishna, Arjuna, Yudhishthira and Balarama looking on.
+A hand-drawn 2D fighting game for the browser. Bhima and Duryodhana settle the war with maces at Samantapanchaka, the altar of Brahma, with Krishna, Arjuna, Yudhishthira and Balarama looking on. The opening and the ending follow the Shalya Parva.
 
 ## Play
 
@@ -52,6 +52,18 @@ Gamepads and touch buttons also work. Escape pauses, M mutes, F2 shows performan
 
 These rules live in `src/sim`. The tests check them, and also play 14 one-trick tactics, such as grabbing over and over, against the computer. None may win more than 50% against Warrior or 30% against Legend.
 
+## The story
+
+The scenes are played live by jointed figures. You can skip any of them.
+
+**Opening.** Duryodhana hides under the lake, its water made hard by his own power. Yudhishthira calls him out, and he rises wounded with his mace on his shoulder. Balarama returns from 42 days of pilgrimage and leads everyone to Samantapanchaka, where a warrior who falls in battle reaches heaven.
+
+**Bhima's ending.** Arjuna strikes his own left thigh as a sign. Bhima breaks Duryodhana's thighs, then sets a foot on his head until Yudhishthira stops him. Balarama runs at Bhima with his plough and Krishna holds him back. Duryodhana accuses Krishna, flowers fall from the sky, and the victors stand ashamed.
+
+**Duryodhana's ending.** The epic has no such ending, and the game says so on screen.
+
+The speeches are shortened retellings, not quotations. The sections used are listed in [CREDITS.md](CREDITS.md).
+
 ## How it moves
 
 The movement follows [Second Nature](https://secondnature.sunilpai.dev), a guide to game feel. Every number, with its unit, is in `src/sim/feel.ts`, and each pattern has its own switch there. Add `?feel=off` to the address to compare with the old movement.
@@ -65,11 +77,12 @@ The movement follows [Second Nature](https://secondnature.sunilpai.dev), a guide
 ## How it is built
 
 - `src/sim`: the rules at a fixed 60 steps a second, with no rendering code. Tests run it directly.
-- `src/render`: Canvas 2D. Key drawings for each move, inked mace strokes, comic impact bursts, the lake in moving layers, and onlookers who react.
-- `src/cine.ts`: the opening and both endings.
+- `src/render`: Canvas 2D. Key drawings for each move, inked mace strokes, comic impact bursts, and the ground in moving layers.
+- `src/render/puppet.ts` and `face.ts`: figures built from drawn parts on joints, with faces drawn in code. `crowd.ts` gives each onlooker his own reactions, delay and temper during the fight.
+- `src/cine.ts`: the opening and both endings, played live.
 - `src/audio`: all effects and drums are synthesised. Narration is recorded.
-- `public/art`: 36 drawings per fighter, the onlookers, the lake and nine story panels, in a large and a small size.
-- `tools`: scripts that cut the drawings out, match their scale and pack them (`cut_art.py`, `key_art.py`, `pack_art.py`), and a browser test runner (`play.mjs`). The full-size source sheets are not in this repository.
+- `public/art`: 36 drawings per fighter, the jointed parts, the grounds and the title, in a large and a small size.
+- `tools`: scripts that cut the drawings out, match their scale and pack them (`cut_art.py`, `key_art.py`, `pack_art.py`, then `pack_rigs.py` for the jointed parts), `lab.html`, which compares a drawn fighter with a jointed one, and a browser test runner (`play.mjs`). The full-size source sheets are not in this repository.
 
 `npm test` checks the rules. `npm run build` type-checks and bundles.
 
