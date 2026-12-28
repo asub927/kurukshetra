@@ -15,6 +15,7 @@ export const KEYS: Record<string, [string, string]> = {
 
 export function poseOf(f: Fighter, t: number, phase: string, phaseF: number): Pose {
   const breath = 1 + Math.sin(t * (f.i ? 3.1 : 2.8) + f.i) * 0.009, duryo = f.def.id === 'duryodhana';
+  if (f.caught) return P('belly', -0.34, 0, 0.03 * Math.sin(t * 40), 0.97);
   switch (f.st) {
     case 'stand':
       if (phase === 'intro' && phaseF < 62) return P(duryo ? 'proud' : 'calm', 0, 0, 0, breath);
@@ -38,6 +39,7 @@ export function poseOf(f: Fighter, t: number, phase: string, phaseF: number): Po
         if (m.id === 'throw' || m.id === 'kick') return P(w, 0.05 * u, 0, 0.03);
         return P(w, -0.09 * out(u * 1.6), 0, -0.05 * out(u * 1.4), 1 - 0.03 * Math.sin(u * 3));
       }
+      if (m.throws && since < 3) return P(w, -0.2 * cl(since + 1), 0, 0.04);
       const hold = m.active + m.recovery * 0.62, u = cl(since / 5), over = Math.sin(u * Math.PI) * 0.05;
       if (since < hold || m.air) return P(h, 0.13 * out((since + 2) / 3) * (1 - cl((since - 6) / hold)) + over, 0, 0.045 * (1 - out(since / 9)), 1 - 0.07 * (1 - out((since + 1) / 6)));
       const back = cl((since - hold) / (total(m) - m.startup - hold)); return P(m.id === 'crouch' ? 'crouch' : 'idle', 0.05 * (1 - back), 0, 0, 0.95 + 0.05 * out(back * 2));

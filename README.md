@@ -19,13 +19,38 @@ npm run dev
 | Charge (a third of fury) | U | Quote |
 | Full fury move | S + U | Down + quote |
 | Forbidden blow | S + K | Down + full stop |
-| Grapple | guard + light | guard + light |
+| Grab, or break a grab | guard + light | guard + light |
+| Rising strike (beats a leap) | S + J | Down + comma |
 
 Gamepads and touch buttons also work. Escape pauses, M mutes, F2 shows performance figures.
 
-## The law of the mace
+## Rules of the fight
 
-A blow below the navel is forbidden. It deals heavy damage and fills the fury bar, but costs a point of honour, and each lost point makes you take 12% more damage for the rest of the match. When the loser sways after the second round, Bhima may keep the vow he swore in the dice hall.
+**Winning.** Best of three rounds. Each fighter starts a round with 1000 health and has 75 seconds. Empty the other's health, or have more when time runs out. An exact tie gives both a round. Fury and lost honour carry over between rounds.
+
+**Blow, grab, guard.** Each beats the next:
+
+- A blow beats a grab. Every light blow is faster than a grab, and if both land together the blow wins.
+- A grab beats a guard. No guard stops it.
+- A guard beats a blow. It lets through 8% of the damage, and after a blocked ground blow the attacker recovers last.
+
+**Grabs.** A grab takes about 0.2 seconds to reach. It then holds for 0.27 seconds before the throw, and guard + light in that time breaks free with no damage. Two grabs at once cancel out. You cannot grab someone who is in the air, slipping back in a dash, hit, blocking a blow or getting up, or for 0.1 seconds after a block or a hit.
+
+**Guard and parry.** Hold guard to block. Press it no more than 0.13 seconds before a blow lands to parry, which leaves the attacker open for 0.7 seconds. A press can only parry if guard has not been pressed in the last half second, so rapid tapping blocks but does not parry. After a successful parry the next one is ready at once.
+
+**High and low.** A standing or crouching guard stops most blows. A leaping smash must be guarded standing, and the forbidden blow must be guarded crouching.
+
+**Leaps.** The rising strike ducks under leaping blows from just after it starts until the swing is spent. It is slow to recover, so a missed or blocked one can be punished.
+
+**Damage.** Hitting someone in the middle of their own swing does 20% more. Each further hit in a combo does 14% less than the one before, down to 35%. A fighter who is down or getting up cannot be hit.
+
+**Fury.** Landing and taking blows fills it. The charge costs a third and the full fury move costs all of it. Both shrug off one blow on the way in, at half damage, though not a grab or the other fighter's full fury move.
+
+**The law of the mace.** A blow below the navel is forbidden. It hits hard and fills fury quickly, but costs one of three points of honour. Each point lost makes you take 12% more damage for the rest of the match.
+
+**The last blow.** The loser of the match is left swaying for seven seconds. Down + fury in that time plays the winner's ending, and it is free. For Bhima, that is the vow he swore in the dice hall. If nobody strikes, the match simply ends.
+
+These rules live in `src/sim`. The tests check them, and also play 14 one-trick tactics, such as grabbing over and over, against the computer. None may win more than 50% against Warrior or 30% against Legend.
 
 ## How it moves
 

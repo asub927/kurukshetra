@@ -10,3 +10,8 @@ Follow-up prompt: add game mechanics best practices from Second Nature so that m
 - Done: speed ramps, dash and back dash, variable jump with air steering, longer input memory, early exits from light blows, newest direction wins, body lean, landing give, dust, one sliding thumb pad on phones, bot uses dashes. Numbers are in `src/sim/feel.ts`.
 - Balance over 80 computer matches: Bhima wins 38. Legend beats novice in 56 of 60.
 - Not judged: how it feels in the hand. Tune `src/sim/feel.ts` after a person has played it.
+
+Follow-up prompt: go ahead with items 1 to 4 of the self check and state the rules of the fight in the README.
+
+- Done: slower grabs that can be broken, parry rest of half a second, rising strike that ducks leaping blows, a computer opponent that answers grabs, leaps and repeated light blows, and tests that fail if a one-trick tactic wins.
+- Still open: practice mode, button remapping, controller vibration, shake setting, sound variety. Novice can still be beaten by repeating light blows, on purpose.

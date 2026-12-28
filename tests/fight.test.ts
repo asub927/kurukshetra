@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { B, Fight, MAX_HP } from '../src/sim/fight.ts';
+import { B, Fight, GRAB_HOLD, GRAB_SAFE, MAX_HP, PARRY_REST } from '../src/sim/fight.ts';
 import { Bot, LEVELS } from '../src/sim/ai.ts';
 import { FEEL, fr, setFeel } from '../src/sim/feel.ts';
 import { FIGHTERS } from '../src/sim/moves.ts';
@@ -20,7 +20,7 @@ describe('fight', () => {
     const h = ready(); run(h, 20, 0, B.GUARD | B.D); h.step(B.D | B.HEAVY, B.GUARD | B.D); run(h, 26, 0, B.GUARD | B.D); expect(h.ev.some((e) => e.t === 'block')).toBe(true);
   });
   it('dishonour raises damage taken', () => { const a = ready(), b = ready(); b.p[1].honour = 0; for (const g of [a, b]) { tap(g, B.LIGHT); run(g, 12); } expect(b.p[1].hp).toBeLessThan(a.p[1].hp); });
-  it('throws beat guard', () => { const g = ready(0.9); run(g, 20, B.GUARD, B.GUARD); g.step(B.GUARD | B.LIGHT, B.GUARD); run(g, 12, B.GUARD, B.GUARD); expect(g.ev.some((e) => e.t === 'throw')).toBe(true); });
+  it('throws beat guard', () => { const g = ready(0.9); run(g, 20, B.GUARD, B.GUARD); g.step(B.GUARD | B.LIGHT, B.GUARD); run(g, 36, B.GUARD, B.GUARD); expect(g.ev.some((e) => e.t === 'throw')).toBe(true); });
   it('the charge needs meter', () => { const g = ready(3); tap(g, B.SPECIAL); expect(g.p[0].st).not.toBe('attack'); g.p[0].meter = 40; run(g, 2); tap(g, B.SPECIAL); expect(g.p[0].move?.id).toBe('rush'); expect(g.p[0].meter).toBe(7); });
   it('launcher allows a juggle', () => { const g = ready(); g.p[0].meter = 50; g.step(B.L | B.HEAVY, 0); while (g.p[1].st !== 'air') g.step(0, 0); run(g, 3); g.step(B.SPECIAL, 0); run(g, 40); expect(g.ev.filter((e) => e.t === 'hit').length).toBeGreaterThanOrEqual(2); });
   it('fighters never overlap or leave the arena', () => { const g = ready(3); const x = new Bot(0, LEVELS.legend, 3), y = new Bot(1, LEVELS.legend, 9); for (let i = 0; i < 6000 && g.phase !== 'over' && g.phase !== 'cine'; i++) { g.step(x.next(g), y.next(g)); for (const f of g.p) { expect(Math.abs(f.x)).toBeLessThanOrEqual(5.41); expect(Number.isFinite(f.y)).toBe(true); } } });
@@ -52,4 +52,38 @@ describe('movement', () => {
   it('the newest direction wins and the older one returns', () => { const g = ready(6); run(g, 8, B.R); run(g, 8, B.R | B.L); expect(g.p[0].vx).toBeLessThan(0); run(g, 8, B.R); expect(g.p[0].vx).toBeGreaterThan(0); });
   it('light blows let you walk out early, heavy ones do not', () => { const free = (btn: number, id: string) => { const g = ready(6); tap(g, btn); const m = g.p[0].move!; expect(m.id).toBe(id); let n = 2; while (g.p[0].st === 'attack') { g.step(B.L, 0); n++; } return n - (m.startup + m.active + m.recovery); }; expect(free(B.LIGHT, 'light1')).toBeLessThan(-2); expect(free(B.HEAVY, 'heavy')).toBeGreaterThanOrEqual(0); });
   it('every pattern can be switched off', () => { setFeel(false); try { const g = ready(6); dtap(g, B.R, 3); expect(g.p[0].st).toBe('walk'); run(g, 1); expect(g.p[0].vx).toBe(0); } finally { setFeel(true); } });
+});
+
+describe('grab, parry and rising strike', () => {
+  const G = B.GUARD, GL = B.GUARD | B.LIGHT;
+  /** Player one grabs a guarding player two; returns on the first held frame. */
+  const grip = (): Fight => { const g = ready(0.9); run(g, 20, G, G); g.step(GL, G); while (!g.clinch) g.step(G, G); return g; };
+  it('every light blow is faster than a grab', () => { for (const f of Object.values(FIGHTERS)) expect(f.moves['light1']!.startup).toBeLessThan(f.moves['throw']!.startup - 2); });
+  it('a light blow pressed with the grab beats it', () => { for (const flip of [false, true]) { const g = ready(0.9); run(g, 5, flip ? 0 : G, flip ? G : 0); g.step(flip ? B.LIGHT : GL, flip ? GL : B.LIGHT); run(g, 24, flip ? 0 : G, flip ? G : 0); expect(g.ev.some((e) => e.t === 'throw')).toBe(false); expect(g.p[flip ? 1 : 0].hp).toBeLessThan(MAX_HP); } });
+  it('guard and light breaks a grab on the last held frame, one frame later is too late', () => { for (const [wait, free] of [[GRAB_HOLD - 2, true], [GRAB_HOLD - 1, true], [GRAB_HOLD, false]] as const) { const g = grip(); run(g, wait, G, G); g.step(G, GL); run(g, 3, G, G); expect(g.ev.some((e) => e.t === 'escape')).toBe(free); expect(g.p[1].hp === MAX_HP).toBe(free); } });
+  it('holding guard alone does not break a grab', () => { const g = grip(); run(g, 20, G, G); expect(g.p[1].hp).toBeLessThan(MAX_HP); });
+  it('two grabs at once cancel out', () => { const g = ready(0.9); run(g, 10, G, G); g.step(GL, GL); run(g, 30, G, G); expect(g.p.map((f) => f.hp)).toEqual([MAX_HP, MAX_HP]); expect(g.ev.filter((e) => e.t === 'escape').length).toBe(1); });
+  it('nobody can be grabbed during or just after a block', () => { const g = ready(0.9); run(g, 20, 0, G); g.step(B.LIGHT, G); while (g.p[1].st !== 'block') g.step(0, G); while (g.p[1].st === 'block') g.step(0, G); expect(g.p[1].safe).toBeGreaterThanOrEqual(GRAB_SAFE - 1); });
+  it('a guard press parries only after half a second without one', () => { const go = (rest: number) => { const g = ready(); const s = FIGHTERS.duryodhana.moves['heavy']!.startup; run(g, 5); const strike = PARRY_REST + 6; for (let i = 0; i < strike + 6; i++) { const at = strike - 3, first = at - rest; g.step(i === first || i >= at ? G : 0, i === strike - s || i === strike - s + 1 ? B.HEAVY : 0); } return g.ev.some((e) => e.t === 'parry'); }; expect(go(PARRY_REST)).toBe(true); expect(go(PARRY_REST - 1)).toBe(false); });
+  it('a rising strike beats a leap at most timings, a standing one does not', () => {
+    const wins = (btn: number) => { let w = 0; for (let d = 10; d < 40; d += 2) { const g = ready(2.4); for (let i = 0; i < 70 && g.p[0].hp === MAX_HP && g.p[1].hp === MAX_HP; i++) g.step((i < 30 ? B.R : 0) | (i < 14 ? B.U : 0) | (i >= 20 && i < 23 ? B.HEAVY : 0), i === d || i === d + 1 ? btn : 0); if (g.p[0].hp < MAX_HP) w++; } return w; };
+    const rise = wins(B.D | B.LIGHT); console.log(`rising strike beats a leap at ${rise}/15 timings, jab ${wins(B.LIGHT)}/15`); expect(rise).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe('no single tactic wins', () => {
+  type Play = (g: Fight, i: number) => number;
+  const fw = (g: Fight) => (g.p[0].face > 0 ? B.R : B.L), bk = (g: Fight) => (g.p[0].face > 0 ? B.L : B.R), gap = (g: Fight) => Math.abs(g.p[0].x - g.p[1].x);
+  const mash = (btn: number, dir: (g: Fight) => number, range: number, every = 12, on = 5): Play => (g, i) => (gap(g) > range ? fw(g) : dir(g) | (i % every < on ? btn : 0));
+  const parries = (every: number, on: number): Play => { let n = 0; return (g, i) => { n = g.p[1].st === 'parried' ? n + 1 : 0; return n > 15 ? (gap(g) > 1.6 ? fw(g) : bk(g) | (i % 8 < 4 ? B.HEAVY : 0)) : i % every < on ? B.GUARD : 0; }; };
+  const T: Record<string, () => Play> = {
+    'grab 5/s': () => mash(B.LIGHT, () => B.GUARD, 1.05), 'grab 10/s': () => mash(B.LIGHT, () => B.GUARD, 1.05, 6, 3), 'grab 3/s': () => mash(B.LIGHT, () => B.GUARD, 1.05, 20, 6),
+    'light 5/s': () => mash(B.LIGHT, () => 0, 1.4), 'light 10/s': () => mash(B.LIGHT, () => 0, 1.4, 6, 3), 'rising 5/s': () => mash(B.LIGHT, () => B.D, 1.6), heavy: () => mash(B.HEAVY, () => 0, 1.9), wheel: () => mash(B.HEAVY, fw, 2.1), launcher: () => mash(B.HEAVY, bk, 1.6), forbidden: () => mash(B.HEAVY, () => B.D, 1.8), kick: () => mash(B.KICK, () => 0, 1.3),
+    leap: () => (g, i) => (gap(g) > 2.6 ? fw(g) : fw(g) | (i % 44 < 14 ? B.U : 0) | (i % 44 > 17 && i % 44 < 21 ? B.HEAVY : 0)), 'guard taps 5/s': () => parries(12, 8), 'guard taps 7/s': () => parries(9, 8),
+  };
+  it('repeating one thing loses to a warrior more often than not, and to a legend most of the time', () => {
+    const N = 80, bad: string[] = [], rows: string[] = [];
+    for (const [name, make] of Object.entries(T)) { const pct = (['novice', 'warrior', 'legend'] as const).map((lv) => { let w = 0; for (let k = 0; k < N; k++) { const p = make(), g = new Fight(k % 2 ? 'bhima' : 'duryodhana', k % 2 ? 'duryodhana' : 'bhima'), b = new Bot(1, LEVELS[lv], k * 41 + 9); for (let i = 0; i < 30000 && g.phase !== 'cine' && g.phase !== 'over'; i++) g.step(g.phase === 'finish' ? (i % 10 < 4 ? B.D | B.SPECIAL : 0) : p(g, i), b.next(g)); if (g.winner === 0) w++; } return Math.round((w / N) * 100); }); rows.push(`${name}: ${pct.join(' / ')}`); if (pct[1]! > 50 || pct[2]! > 30) bad.push(rows.at(-1)!); }
+    console.log(`wins % against novice / warrior / legend\n${rows.join('\n')}`); expect(bad).toEqual([]);
+  }, 120000);
 });
