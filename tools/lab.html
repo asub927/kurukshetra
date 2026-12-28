@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Fighter test: key drawings and a jointed figure on the same fight rules</title>
+<body style="margin:0"><canvas id="c" width="1280" height="640"></canvas><script type="module">
+// Development only, not part of the build. Open /tools/lab.html on the dev server; window.tick() advances one frame.
+import { Art } from '../src/render/art.ts'; import { Puppet } from '../src/render/puppet.ts'; import { FighterView } from '../src/render/fighter.ts'; import { Fight, B } from '../src/sim/fight.ts';
+const w = window.fetch; window.fetch = (u, o) => w(typeof u === 'string' ? u.replace('./art/', '/art/') : u, o);
+const art = await Art.load(false, () => {}), c = document.querySelector('#c').getContext('2d'), g = new Fight(), v = new FighterView(art, 'bhima'), p = new Puppet(art, 'bhima', 1), f = g.p[0]; p.held = 'bmace'; p.grip = 0.25;
+for (let i = 0; i < 600 && g.phase !== 'fight'; i++) g.step(0, 0); f.x = -1.9; g.p[1].x = 4; v.reset(); v.mark(f);
+const mix = (a, b, u) => Object.fromEntries(Object.keys(b).map((k) => [k, (a[k] ?? 0) + (b[k] - (a[k] ?? 0)) * u])), sm = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+const GUARD = { hx: 0, hy: 0.88, lean: 0.12, head: 0, nx: 0.22, ny: 1.02, prop: 0.35, fx: 0.42, fy: 1.06, anx: -0.36, any: 0.1, afx: 0.4, afy: 0.1 }, WIND = { ...GUARD, hx: -0.12, hy: 0.93, lean: -0.2, head: 0.08, nx: -0.28, ny: 1.62, prop: -1.35, fx: 0.38, fy: 1.35, anx: -0.4, afx: 0.3, afy: 0.24 }, BLOW = { ...GUARD, hx: 0.22, hy: 0.74, lean: 0.55, head: -0.15, nx: 0.62, ny: 0.72, prop: 2.0, fx: 0.4, fy: 0.72, anx: -0.52, any: 0.13, afx: 0.62, afy: 0.1 };
+let n = 0, face = 'stern'; p.set(GUARD);
+function drive() {
+  if (f.st === 'walk') { const a = f.walkPhase * Math.PI * 2; p.pose({ ...GUARD, hy: 0.91 + Math.cos(a * 2) * 0.016, lean: 0.14, anx: Math.cos(a) * 0.32 - 0.02, any: 0.1 + Math.max(0, -Math.sin(a)) * 0.13, afx: -Math.cos(a) * 0.32 + 0.04, afy: 0.1 + Math.max(0, Math.sin(a)) * 0.13, nx: 0.2 - Math.cos(a) * 0.05, prop: 0.35 + Math.sin(a * 2) * 0.05 }, 3); face = 'stern'; }
+  else if (f.st === 'attack' && f.move) { const m = f.move, s = m.startup, a = m.active; if (f.f < s * 0.72) { p.pose(WIND, 2.4); face = 'angry'; } else if (f.f < s + a) { p.pose(mix(WIND, BLOW, sm((f.f - s * 0.72) / (s * 0.28))), 7); face = 'rage'; } else if (f.f < s + a + 9) p.pose(BLOW, 3); else { p.pose(GUARD, 1.8); face = 'stern'; } }
+  else { p.pose(GUARD, 1.6); face = 'stern'; } p.feel(face).eyes(0.8, 0).update(1 / 60);
+}
+const mask = (t) => (t < 30 ? 0 : t < 130 ? B.RIGHT : t < 150 ? 0 : t < 156 ? B.HEAVY : t < 240 ? 0 : t < 246 ? B.HEAVY : 0);
+window.tick = () => {
+  v.mark(f); g.step(mask(n), 0); g.ev.length = 0; v.update(f, 1 / 60, n / 60, 1, g.phase, g.phaseF, false); drive(); n++;
+  [0, 1].forEach((i) => { c.save(); c.beginPath(); c.rect(i * 640, 0, 640, 640); c.clip(); const s = art.pic('sama'); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(s, i * 640 - 280 - (f.x + 1) * 60, -80, 1240, 698); c.fillStyle = '#cf7f5c'; c.fillRect(i * 640, 520, 640, 120); c.fillStyle = '#a85a45'; for (let k = -8; k < 12; k++) c.fillRect(i * 640 + 290 + (k * 0.8 - f.x) * 215, 600 + (k & 1) * 14, 60, 4); c.setTransform(215, 0, 0, 215, i * 640 + 290, 575); c.fillStyle = 'rgba(70,22,30,.4)'; c.beginPath(); c.ellipse(-0.1, 0, 0.5, 0.07, 0, 0, 7); c.fill(); c.translate(-f.x, 0);
+    if (i) { c.translate(f.x, 0); p.draw(c); } else v.draw(c, f, 0, n / 60); c.restore(); c.fillStyle = '#ffe58a'; c.strokeStyle = '#160e10'; c.lineWidth = 3; c.fillRect(i * 640 + 16, 16, i ? 300 : 300, 44); c.strokeRect(i * 640 + 16, 16, 300, 44); c.fillStyle = '#160e10'; c.font = "20px Kalam, sans-serif"; c.fillText(i ? 'Test: jointed, moved by code' : 'Today: key drawings', i * 640 + 30, 45); });
+  c.fillStyle = '#160e10'; c.fillRect(637, 0, 6, 640); return f.st;
+};
+window.ready = true;
+</script></body>
