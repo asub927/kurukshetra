@@ -15,6 +15,7 @@ export class Bot {
   constructor(me: number, lv: Level, seed = 7) { this.me = me; this.lv = lv; this.seed = seed; }
   private rnd(): number { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
   private press(btn: number, dir = 0, hold = 3): void { this.plan.push(dir, ...Array<number>(hold).fill(dir | btn), 0); }
+  private dash(dir: number): void { this.plan.push(0, dir, dir, 0, 0, dir, dir, 0); }
   private hold(mask: number, n: number): void { for (let i = 0; i < n; i++) this.plan.push(mask); }
 
   next(g: Fight): number {
@@ -33,19 +34,19 @@ export class Bot {
       const id = me.move!.id; if (id === 'light1' || id === 'light2') this.press(B.LIGHT); else if (me.meter >= 100) this.press(B.SPECIAL, B.D); else if (me.meter >= 33 && (id === 'launch' || id === 'heavy')) this.press(B.SPECIAL); else if (id === 'crouch') this.press(B.HEAVY, K);
     }
     if (this.plan.length) return this.plan.shift()!;
-    if (me.st !== 'stand' && me.st !== 'walk' && me.st !== 'crouch') return 0;
+    if (me.st !== 'stand' && me.st !== 'walk' && me.st !== 'dash' && me.st !== 'crouch') return 0;
     if (this.wait > 0) { this.wait--; return gap > 2.6 ? F : 0; }
     // Punish a missed swing.
     if (op.st === 'attack' && op.move && op.f > op.move.startup + op.move.active && total(op.move) - op.f > 12 && gap < 2.1 && this.rnd() < L.punish * 0.4) { this.press(B.HEAVY, this.rnd() < 0.5 ? K : 0); return this.plan.shift()!; }
     if ((op.st === 'parried') && gap < 2.4) { if (gap > 1.5) return F; this.press(me.meter >= 100 ? B.SPECIAL : B.HEAVY, me.meter >= 100 ? B.D : K); return this.plan.shift()!; }
     if (op.st === 'down' || op.st === 'rise') { if (gap < 1.7) return K; return gap > 2.3 ? F : 0; }
     const r = this.rnd();
-    if (gap > 2.9) { if (r < 0.02 * L.aggro && me.meter >= 33) this.press(B.SPECIAL); else if (r < 0.14) { this.hold(F | B.U, 3); this.hold(0, 20); this.press(B.HEAVY); } else this.hold(r < 0.86 ? F : 0, 10 + Math.round(this.rnd() * 12)); }
+    if (gap > 2.9) { if (r < 0.02 * L.aggro && me.meter >= 33) this.press(B.SPECIAL); else if (r < 0.14) { this.hold(F | B.U, 13); this.hold(0, 9); this.press(B.HEAVY); } else if (r < 0.14 + 0.3 * L.aggro) this.dash(F); else this.hold(r < 0.86 ? F : 0, 10 + Math.round(this.rnd() * 12)); }
     else if (gap > 1.75) {
-      if (r < 0.07) { this.hold(F | B.U, 3); this.hold(F, 17); this.press(B.HEAVY); } else if (r < 0.36 * L.aggro) this.press(B.HEAVY, this.rnd() < 0.45 ? F : 0); else if (r < 0.7) this.hold(F, 6 + Math.round(this.rnd() * 8)); else if (r < 0.85) this.hold(K, 8 + Math.round(this.rnd() * 12)); else if (r < 0.9 && me.meter >= 33) this.press(B.SPECIAL); else this.wait = 8 + Math.round(this.rnd() * 14);
+      if (r < 0.07) { this.hold(F | B.U, 13); this.hold(F, 7); this.press(B.HEAVY); } else if (r < 0.36 * L.aggro) this.press(B.HEAVY, this.rnd() < 0.45 ? F : 0); else if (r < 0.7) this.hold(F, 6 + Math.round(this.rnd() * 8)); else if (r < 0.85) this.hold(K, 8 + Math.round(this.rnd() * 12)); else if (r < 0.9 && me.meter >= 33) this.press(B.SPECIAL); else this.wait = 8 + Math.round(this.rnd() * 14);
     } else {
       const guarding = op.st === 'block' || !!(op.st === 'stand' && op.guardAge < 90 && op.guardAge > 14);
-      if (r > L.aggro) { if (this.rnd() < 0.5) this.hold(K, 10 + Math.round(this.rnd() * 14)); else this.hold(B.GUARD, 14 + Math.round(this.rnd() * 16)); }
+      if (r > L.aggro) { const q = this.rnd(); if (q < 0.22) this.dash(K); else if (q < 0.5) this.hold(K, 10 + Math.round(this.rnd() * 14)); else this.hold(B.GUARD, 14 + Math.round(this.rnd() * 16)); }
       else { const s = this.rnd();
         if (guarding && s < 0.45) this.plan.push(B.GUARD, B.GUARD | B.LIGHT, B.GUARD | B.LIGHT, 0);
         else if (s < L.forbid + (me.hp < 300 ? 0.07 : 0) && me.honour > 0) this.press(B.HEAVY, B.D);

@@ -8,19 +8,25 @@ const INK = '#160e10';
 const PATH: Record<string, 'over' | 'under' | 'line' | 'flat'> = { light1: 'line', light2: 'over', light3: 'flat', crouch: 'under', heavy: 'over', swing: 'flat', launch: 'under', thigh: 'flat', air: 'over', rush: 'flat', super: 'over' };
 
 export class FighterView {
-  private art: Art; private id: string; private last = ''; private pop = 0; private px = 0; private py = 0; private ghosts: { n: string; x: number; y: number; face: number; p: Pose; a: number }[] = []; private gt = 0;
+  private art: Art; private id: string; private last = ''; private pop = 0; private px = 0; private py = 0; private ghosts: { n: string; x: number; y: number; face: number; p: Pose; a: number }[] = []; private gt = 0; private vx = 0; private lean = 0; private sq = 0; private sv = 0;
   flash = 0; rim = 0; rimCol = '#ffd34d'; private pose: Pose | null = null; x = 0; y = 0;
   constructor(art: Art, id: 'bhima' | 'dury') { this.art = art; this.id = id; }
-  reset(): void { this.last = ''; this.ghosts.length = 0; this.flash = this.rim = 0; this.pose = null; }
+  reset(): void { this.last = ''; this.ghosts.length = 0; this.flash = this.rim = this.vx = this.lean = this.sq = this.sv = 0; this.pose = null; }
+  /** Knees give on landing, then spring back. `v` is the falling speed in metres per second. */
+  land(v: number): void { this.sv = -Math.min(2.6, v * 0.3); }
   /** Remember where the fighter was, so drawing can sit between two simulation steps. */
   mark(f: Fighter): void { this.px = f.x; this.py = f.y; }
 
   update(f: Fighter, dt: number, t: number, lead: number, phase: string, phaseF: number, frozen: boolean): void {
     const jump = Math.abs(f.x - this.px) > 0.6; this.x = jump ? f.x : this.px + (f.x - this.px) * lead; this.y = jump ? f.y : this.py + (f.y - this.py) * lead;
-    const p = this.pose = poseOf(f, t, phase, phaseF); if (p.n !== this.last) { this.last = p.n; this.pop = f.st === 'walk' ? 0 : 1; }
+    const p = this.pose = poseOf(f, t, phase, phaseF), free = f.st === 'stand' || f.st === 'walk';
+    // the body leans into a start and back from a stop, a few degrees at most
+    this.vx += (f.vx - this.vx) * (1 - Math.exp(-dt * 11)); const want = free ? Math.max(-0.12, Math.min(0.12, (this.vx * 0.014 + (f.vx - this.vx) * 0.05) * f.face)) : 0; this.lean += (want - this.lean) * (1 - Math.exp(-dt * 20)); p.rot += this.lean;
+    for (let i = 0; i < 2; i++) { this.sv += (-this.sq * 520 - this.sv * 30) * Math.min(dt, 0.033) / 2; this.sq += this.sv * Math.min(dt, 0.033) / 2; } if (free || f.st === 'crouch') { p.sy *= 1 + this.sq; p.sx *= 1 - this.sq * 0.6; }
+    if (p.n !== this.last) { this.last = p.n; this.pop = f.st === 'walk' ? 0 : 1; }
     this.pop = Math.max(0, this.pop - dt * 9); this.flash = Math.max(0, this.flash - dt * 13); this.rim = Math.max(0, this.rim - dt * 1.4);
     // after-images behind the two fury moves
-    const m = f.st === 'attack' ? f.move! : null; this.gt -= dt; if (m && (m.id === 'rush' || m.id === 'super') && f.f <= m.startup + 2 && this.gt <= 0 && !frozen) { this.gt = 0.035; this.ghosts.push({ n: `${this.id}_${p.n}`, x: this.x, y: this.y, face: f.face, p, a: 0.55 }); }
+    const m = f.st === 'attack' ? f.move! : null; const dash = f.st === 'dash'; this.gt -= dt; if ((dash || (m && (m.id === 'rush' || m.id === 'super') && f.f <= m.startup + 2)) && this.gt <= 0 && !frozen) { this.gt = 0.035; this.ghosts.push({ n: `${this.id}_${p.n}`, x: this.x, y: this.y, face: f.face, p, a: dash ? 0.36 : 0.55 }); }
     for (const g of this.ghosts) g.a -= dt * 2.4; this.ghosts = this.ghosts.filter((g) => g.a > 0);
   }
 

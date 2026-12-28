@@ -4,3 +4,9 @@ Original prompt: Go with option 1, hand-drawn 2D fighters, and redraw the lake a
 - Balance over 200 computer matches per pairing: Bhima wins about 45% against Duryodhana.
 - Not measured: frame rate on a real graphics card or phone, a physical gamepad. Sound was checked for errors only.
 - Next: more fighters, more story chapters, in-between drawings for smoother swings.
+
+Follow-up prompt: add game mechanics best practices from Second Nature so that movement is a little better.
+
+- Done: speed ramps, dash and back dash, variable jump with air steering, longer input memory, early exits from light blows, newest direction wins, body lean, landing give, dust, one sliding thumb pad on phones, bot uses dashes. Numbers are in `src/sim/feel.ts`.
+- Balance over 80 computer matches: Bhima wins 38. Legend beats novice in 56 of 60.
+- Not judged: how it feels in the hand. Tune `src/sim/feel.ts` after a person has played it.

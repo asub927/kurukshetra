@@ -23,6 +23,7 @@ export function poseOf(f: Fighter, t: number, phase: string, phaseF: number): Po
       const s = f.walkPhase * 2, step = Math.floor(s), u = s - step, odd = ((step % 2) + 2) % 2;
       return u < 0.3 ? P(odd ? 'walkA' : 'walkB', 0, -0.01, 0.012) : u < 0.58 ? P('idle', 0, 0, 0.02) : P('pass', 0, 0.02, 0.02);
     }
+    case 'dash': return f.vx * f.face >= 0 && f.walkDir > 0 ? P('rush', 0.04, 0.02, 0.05, 0.96) : P('pass', -0.04, 0.05 * Math.sin(cl(f.f / 9) * Math.PI), -0.13, 0.97);
     case 'crouch': return f.held & B.GUARD ? P('blockLow') : f.f < 3 ? P('idle', 0, 0, 0, 0.88) : P('crouch', 0, 0, 0, breath);
     case 'jump': return f.f < 2 ? P('crouch', 0, 0, 0, 0.94) : P('jump', 0, 0.12, f.vx * f.face * 0.035 * (f.vy > 0 ? 1 : -1), 1 + Math.min(0.06, Math.abs(f.vy) * 0.01));
     case 'attack': {

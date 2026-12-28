@@ -12,6 +12,8 @@ npm run dev
 | Action | Player one | Player two |
 | --- | --- | --- |
 | Move, jump, crouch | A D, W, S | Arrow keys |
+| Dash | A A or D D | Left or right twice |
+| Low hop, full leap | tap W, hold W | tap up, hold up |
 | Light, heavy, kick | J, K, L | Comma, full stop, slash |
 | Guard (tap late to parry) | Space or I | Right Shift |
 | Charge (a third of fury) | U | Quote |
@@ -24,6 +26,16 @@ Gamepads and touch buttons also work. Escape pauses, M mutes, F2 shows performan
 ## The law of the mace
 
 A blow below the navel is forbidden. It deals heavy damage and fills the fury bar, but costs a point of honour, and each lost point makes you take 12% more damage for the rest of the match. When the loser sways after the second round, Bhima may keep the vow he swore in the dice hall.
+
+## How it moves
+
+The movement follows [Second Nature](https://secondnature.sunilpai.dev), a guide to game feel. Every number, with its unit, is in `src/sim/feel.ts`, and each pattern has its own switch there. Add `?feel=off` to the address to compare with the old movement.
+
+- Walking takes 80 ms to reach full speed, 55 ms to stop, and turns twice as fast.
+- A dash can be cut short with a blow, a jump or a guard, and passes some speed on. Blows miss for the first 130 ms of a back dash.
+- A tap hops and a hold leaps. The fall is faster than the rise, with a short float at the top and some steering in the air.
+- A press up to 150 ms early is remembered. Light blows let you leave halfway through their recovery; heavy ones do not.
+- With both directions held, the newest wins.
 
 ## How it is built
 

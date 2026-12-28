@@ -1,16 +1,19 @@
+import { FEEL, fr, jumpGravity, jumpLaunch } from './feel.ts';
 import { FIGHTERS, total, type FighterDef, type FighterId, type Move } from './moves.ts';
 
 export const DT = 1 / 60, ARENA = 5.4, MAX_HP = 1000, ROUND_TIME = 75, BUFFER = 7, PARRY = 8, BODY = 0.42;
 export const B = { L: 1, R: 2, U: 4, D: 8, LIGHT: 16, HEAVY: 32, KICK: 64, GUARD: 128, SPECIAL: 256 } as const;
 const ACTIONS = [B.SPECIAL, B.HEAVY, B.KICK, B.LIGHT] as const;
 
-export type State = 'stand' | 'walk' | 'crouch' | 'jump' | 'attack' | 'hit' | 'block' | 'air' | 'down' | 'rise' | 'parried' | 'dizzy' | 'win';
+export type State = 'stand' | 'walk' | 'dash' | 'crouch' | 'jump' | 'attack' | 'hit' | 'block' | 'air' | 'down' | 'rise' | 'parried' | 'dizzy' | 'win';
 export type Phase = 'intro' | 'fight' | 'ko' | 'finish' | 'cine' | 'over';
 export type Ev =
   | { t: 'swing' | 'super' | 'forbidden' | 'throw'; who: number; move: Move }
   | { t: 'hit'; who: number; x: number; y: number; dmg: number; move: Move; combo: number; counter: boolean }
   | { t: 'block' | 'parry'; who: number; x: number; y: number; move: Move }
-  | { t: 'jump' | 'land' | 'fall' | 'step'; who: number; x: number }
+  | { t: 'jump' | 'fall' | 'step'; who: number; x: number }
+  | { t: 'land'; who: number; x: number; v: number }
+  | { t: 'dash' | 'skid'; who: number; x: number; dir: number }
   | { t: 'ko'; who: number } | { t: 'round'; n: number } | { t: 'fight' } | { t: 'timeup' } | { t: 'finish'; winner: number } | { t: 'match'; winner: number }
   | { t: 'nometer'; who: number };
 
@@ -19,18 +22,23 @@ export interface Fighter {
   st: State; f: number; move: Move | null; touched: boolean; stun: number; guardAge: number; low: boolean; walkDir: number; walkPhase: number;
   hp: number; ghost: number; meter: number; honour: number; combo: number; comboDmg: number; juggle: number; wins: number;
   held: number; prev: number; buf: number; bufBtn: number; bufDir: number; react: number; crouchT: number; armorUsed: boolean;
+  /** Raw held buttons, last direction tapped and when, a dash waiting to start, and whether this jump was cut short. */
+  raw: number; tapDir: number; tapAt: number; dashDir: number; dashBuf: number; dashAt: number; cut: boolean;
 }
 
 export class Fight {
   readonly p: [Fighter, Fighter]; phase: Phase = 'intro'; phaseF = 0; round = 1; time = ROUND_TIME; frame = 0; hitstop = 0; ev: Ev[] = []; winner = -1; finishLeft = 0;
   constructor(a: FighterId = 'bhima', b: FighterId = 'duryodhana') { this.p = [this.make(FIGHTERS[a], 0), this.make(FIGHTERS[b], 1)]; this.reset(); }
   private make(def: FighterDef, i: number): Fighter {
-    return { def, i, x: 0, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, st: 'stand', f: 0, move: null, touched: false, stun: 0, guardAge: 99, low: false, walkDir: 0, walkPhase: 0, hp: MAX_HP, ghost: MAX_HP, meter: 0, honour: 3, combo: 0, comboDmg: 0, juggle: 0, wins: 0, held: 0, prev: 0, buf: 0, bufBtn: 0, bufDir: 0, react: 0, crouchT: 0, armorUsed: false };
+    return { def, i, x: 0, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, st: 'stand', f: 0, move: null, touched: false, stun: 0, guardAge: 99, low: false, walkDir: 0, walkPhase: 0, hp: MAX_HP, ghost: MAX_HP, meter: 0, honour: 3, combo: 0, comboDmg: 0, juggle: 0, wins: 0, held: 0, prev: 0, buf: 0, bufBtn: 0, bufDir: 0, react: 0, crouchT: 0, armorUsed: false, raw: 0, tapDir: 0, tapAt: -99, dashDir: 0, dashBuf: 0, dashAt: -99, cut: false };
   }
   private reset(): void {
-    for (const f of this.p) Object.assign(f, { x: f.i ? 1.5 : -1.5, y: 0, vx: 0, vy: 0, face: f.i ? -1 : 1, st: 'stand', f: 0, move: null, touched: false, stun: 0, hp: MAX_HP, ghost: MAX_HP, combo: 0, comboDmg: 0, juggle: 0, buf: 0, bufBtn: 0, crouchT: 0, guardAge: 99 });
+    for (const f of this.p) Object.assign(f, { x: f.i ? 1.5 : -1.5, y: 0, vx: 0, vy: 0, face: f.i ? -1 : 1, st: 'stand', f: 0, move: null, touched: false, stun: 0, hp: MAX_HP, ghost: MAX_HP, combo: 0, comboDmg: 0, juggle: 0, buf: 0, bufBtn: 0, crouchT: 0, guardAge: 99 }); this.forget();
     this.time = ROUND_TIME; this.phase = 'intro'; this.phaseF = 0; this.hitstop = 0; this.ev.push({ t: 'round', n: this.round });
   }
+
+  /** Drops waiting inputs, so nothing fires by itself after a pause or a new round. */
+  forget(): void { for (const f of this.p) { f.buf = f.bufBtn = f.dashBuf = 0; f.tapDir = 0; f.tapAt = -99; } }
 
   /** Advances one 60 Hz frame. `a` and `b` are held-button masks. */
   step(a: number, b: number): void {
@@ -39,7 +47,7 @@ export class Fight {
     if (this.hitstop > 0) { this.hitstop--; return; }
     this.phaseF++;
     const live = this.phase === 'fight';
-    for (const f of this.p) { if (f.buf > 0 && --f.buf === 0) f.bufBtn = 0; }
+    for (const f of this.p) { if (f.buf > 0 && --f.buf === 0) f.bufBtn = 0; if (f.dashBuf > 0) f.dashBuf--; }
     if (this.phase === 'intro' && this.phaseF >= 100) { this.phase = 'fight'; this.phaseF = 0; this.ev.push({ t: 'fight' }); }
     if (live) { this.time -= DT; if (this.time <= 0) { this.time = 0; this.timeUp(); } }
     if (this.phase === 'ko' && this.phaseF === 150) this.nextRound();
@@ -52,10 +60,16 @@ export class Fight {
   }
 
   private read(f: Fighter, h: number): void {
-    if ((h & B.L) && (h & B.R)) h &= ~(B.L | B.R);
-    f.prev = f.held; f.held = h; const down = h & ~f.prev;
-    for (const b of ACTIONS) if (down & b) { f.bufBtn = b; f.buf = BUFFER; f.bufDir = h & 15; break; }
-    if (down & B.U && !f.bufBtn) { f.bufBtn = B.U; f.buf = BUFFER; f.bufDir = h & 15; }
+    const both = B.L | B.R, raw = h;
+    if ((h & both) === both) { // the newest direction wins; the older one returns when it is let go
+      const fresh = h & ~f.raw & both; h &= ~both; if (FEEL.on.newest) h |= fresh === B.L || fresh === B.R ? fresh : f.held & both || B.R;
+    }
+    f.raw = raw; f.prev = f.held; f.held = h; const down = h & ~f.prev, size = FEEL.on.exits ? fr(FEEL.bufferMs) : BUFFER, tap = down & both;
+    if (tap) {
+      if (FEEL.on.dash && tap === f.tapDir && this.frame - f.tapAt <= fr(FEEL.doubleTapMs)) { f.dashDir = tap === B.R ? 1 : -1; f.dashBuf = 6; f.tapDir = 0; } else { f.tapDir = tap; f.tapAt = this.frame; }
+    }
+    for (const b of ACTIONS) if (down & b) { f.bufBtn = b; f.buf = size; f.bufDir = h & 15; break; }
+    if (down & B.U && !f.bufBtn) { f.bufBtn = B.U; f.buf = size; f.bufDir = h & 15; }
     if (down & B.GUARD) f.guardAge = 0; else if (h & B.GUARD) f.guardAge++; else f.guardAge = 99;
   }
   private fwd(f: Fighter, dir: number): boolean { return !!(dir & (f.face > 0 ? B.R : B.L)); }
@@ -76,7 +90,7 @@ export class Fight {
     const mv = f.def.moves[id]!;
     if (this.phase === 'finish') return false; // the finisher is free; never let an early press be refused for lack of fury
     if (mv.cost > f.meter) { f.bufBtn = 0; this.ev.push({ t: 'nometer', who: f.i }); return false; }
-    f.meter -= mv.cost; f.bufBtn = 0; f.buf = 0; f.move = mv; f.st = 'attack'; f.f = 0; f.touched = false; f.armorUsed = false; if (!mv.air) f.vx = 0;
+    f.meter -= mv.cost; f.bufBtn = 0; f.buf = 0; f.move = mv; f.st = 'attack'; f.f = 0; f.touched = false; f.armorUsed = false; if (!mv.air) f.vx = FEEL.on.carry && f.vx * f.face > 0 ? f.vx * FEEL.attackCarry : 0;
     if (mv.forbidden) { f.honour = Math.max(0, f.honour - 1); this.ev.push({ t: 'forbidden', who: f.i, move: mv }); }
     this.ev.push({ t: id === 'super' ? 'super' : 'swing', who: f.i, move: mv }); return true;
   }
@@ -87,8 +101,11 @@ export class Fight {
     if (free) {
       f.face = o.x >= f.x ? 1 : -1;
       f.crouchT += (((live && f.held & B.D) ? 1 : 0) - f.crouchT) * 0.35;
-      if (!live) { if (f.st !== 'stand') this.set(f, 'stand'); return; }
-      if (f.bufBtn === B.U) { f.bufBtn = 0; const d = f.held & 15; f.vx = d & B.R ? 2.7 : d & B.L ? -2.7 : 0; f.vy = 6.3; this.set(f, 'jump'); this.ev.push({ t: 'jump', who: f.i, x: f.x }); return; }
+      if (!live) { if (f.st !== 'stand') this.set(f, 'stand'); f.vx = 0; return; }
+      if (f.bufBtn === B.U) { this.jump(f); return; }
+      if (f.dashBuf > 0 && this.frame - f.dashAt > fr(FEEL.dashMs + FEEL.dashRestMs) && !(f.held & (B.D | B.GUARD))) {
+        f.dashBuf = 0; f.dashAt = this.frame; f.vx = f.dashDir * (f.dashDir === f.face ? f.def.walk * FEEL.walkScale * FEEL.dashScale : f.def.back * FEEL.walkScale * FEEL.backDashScale); f.walkDir = f.dashDir * f.face; this.set(f, 'dash'); this.ev.push({ t: 'dash', who: f.i, x: f.x, dir: f.dashDir }); return;
+      }
       if (this.phase === 'finish' && this.phaseF > 40 && f.held & B.D && f.held & B.SPECIAL) { this.end(true); return; }
       const id = this.choose(f);
       if (id && this.phase === 'finish') { f.bufBtn = 0; if (id === 'super' || id === 'rush') this.end(true); return; }
@@ -96,29 +113,58 @@ export class Fight {
       const want: State = f.held & B.D ? 'crouch' : (f.held & (B.L | B.R)) && !(f.held & B.GUARD) ? 'walk' : 'stand';
       if (want !== f.st) this.set(f, want);
       if (want === 'walk') {
-        const dir = f.held & B.R ? 1 : -1, sp = dir === f.face ? f.def.walk : f.def.back; f.x += dir * sp * DT; f.walkDir = dir * f.face;
-        const before = Math.floor(f.walkPhase * 2); f.walkPhase += (dir * f.face * sp * DT) / 1.25; if (Math.floor(f.walkPhase * 2) !== before) this.ev.push({ t: 'step', who: f.i, x: f.x });
-      }
+        const dir = f.held & B.R ? 1 : -1, sp = (dir === f.face ? f.def.walk : f.def.back) * (FEEL.on.ramp ? FEEL.walkScale : 1); if (FEEL.on.ramp) this.ramp(f, dir * sp, sp); else f.vx = dir * sp; f.x += f.vx * DT; f.walkDir = dir * f.face;
+        const before = Math.floor(f.walkPhase * 2); f.walkPhase += (f.vx * f.face * DT) / 1.25; if (Math.floor(f.walkPhase * 2) !== before) this.ev.push({ t: 'step', who: f.i, x: f.x });
+      } else if (FEEL.on.ramp) { this.ramp(f, 0, f.def.walk * FEEL.walkScale); f.x += f.vx * DT; } else f.vx = 0;
+    } else if (f.st === 'dash') {
+      const ahead = f.vx * f.face > 0; if (ahead && Math.abs(o.x - f.x) <= BODY * 2 + 0.03 && Math.abs(o.y - f.y) < 1.25) f.vx = 0; f.x += f.vx * DT;
+      if (live && f.f >= fr(FEEL.dashCancelMs)) { if (f.bufBtn === B.U) { this.jump(f); return; } const id = this.phase === 'finish' ? null : this.choose(f); if (id && this.start(f, id)) return; if (f.held & B.GUARD) { f.vx *= 0.3; this.set(f, 'stand'); return; } }
+      if (f.f >= fr(FEEL.dashMs) || !live) { f.vx *= FEEL.dashExitShare; this.set(f, 'stand'); }
     } else if (f.st === 'jump') {
-      this.gravity(f, 17); if (f.bufBtn & (B.LIGHT | B.HEAVY | B.KICK) && live) { f.bufBtn = 0; this.start(f, 'air'); return; }
-      if (f.y <= 0) { this.set(f, 'stand'); this.ev.push({ t: 'land', who: f.i, x: f.x }); }
+      this.fly(f); if (f.bufBtn & (B.LIGHT | B.HEAVY | B.KICK) && live) { f.bufBtn = 0; this.start(f, 'air'); return; }
+      if (f.y <= 0) this.land(f);
     } else if (f.st === 'attack') {
       const mv = f.move!;
-      if (mv.air) { this.gravity(f, 17); if (f.y <= 0) { this.set(f, 'stand'); this.ev.push({ t: 'land', who: f.i, x: f.x }); return; } }
+      if (mv.air) { this.fly(f); if (f.y <= 0) { this.land(f); return; } }
       else {
         const gap = Math.abs(o.x - f.x); if (f.f <= mv.startup && gap > BODY * 2 + 0.15) f.x += (f.face * mv.lunge) / mv.startup;
+        if (f.vx) { if (gap > BODY * 2 + 0.05) f.x += f.vx * DT; f.vx *= FEEL.attackDrag; if (Math.abs(f.vx) < 0.05) f.vx = 0; }
         if (f.touched && f.f > mv.startup + 1 && f.bufBtn) { let id = this.choose(f); if (id === 'light1') id = mv.id === 'light1' ? 'light2' : 'light3'; if (id && mv.into.includes(id)) { f.face = o.x >= f.x ? 1 : -1; this.start(f, id); return; } }
+        // light blows let go early if you want to move; heavy ones keep you to your choice
+        if (FEEL.on.exits && !mv.big && !mv.throws && f.f >= mv.startup + mv.active + mv.recovery * FEEL.exitAfterShare && (f.held & (B.L | B.R | B.GUARD) || f.dashBuf || f.bufBtn === B.U)) { this.set(f, 'stand'); return; }
         if (f.f >= total(mv)) this.set(f, 'stand');
       }
     } else if (f.st === 'hit' || f.st === 'block' || f.st === 'parried') {
       f.x += f.vx * DT; f.vx *= 0.86; if (f.f >= f.stun) this.set(f, 'stand');
     } else if (f.st === 'air') {
-      this.gravity(f, 15.5); if (f.y <= 0) { this.set(f, 'down'); f.vx *= 0.35; this.ev.push({ t: 'fall', who: f.i, x: f.x }); }
+      this.gravity(f, 15.5); if (f.y <= 0) { this.set(f, 'down'); f.vy = 0; f.vx *= 0.35; this.ev.push({ t: 'fall', who: f.i, x: f.x }); }
     } else if (f.st === 'down') {
       f.x += f.vx * DT; f.vx *= 0.88; if (f.f >= 34 && f.hp > 0 && this.phase !== 'cine') this.set(f, 'rise');
     } else if (f.st === 'rise') { if (f.f >= 38) { f.face = o.x >= f.x ? 1 : -1; this.set(f, 'stand'); } }
   }
-  private gravity(f: Fighter, g: number): void { f.x += f.vx * DT; f.vy -= g * DT; f.y += f.vy * DT; if (f.y <= 0) { f.y = 0; f.vy = 0; } }
+  /** Moves speed towards a target: quick to start, quicker to stop, quickest to turn. */
+  private ramp(f: Fighter, want: number, top: number): void {
+    const turning = want !== 0 && f.vx * want < 0; if (turning && Math.abs(f.vx) > top * 0.7) this.ev.push({ t: 'skid', who: f.i, x: f.x, dir: Math.sign(f.vx) });
+    const over = want !== 0 && !turning && Math.abs(f.vx) > Math.abs(want), rate = (top / ((want === 0 || over ? FEEL.stopMs : FEEL.startMs) / 1000)) * (turning ? FEEL.turnBoost : 1) * DT, gap = want - f.vx;
+    f.vx = Math.abs(gap) <= rate ? want : f.vx + Math.sign(gap) * rate;
+  }
+  private jump(f: Fighter): void {
+    f.bufBtn = 0; f.buf = 0; f.cut = false; const d = f.held & B.R ? 1 : f.held & B.L ? -1 : 0, own = FEEL.on.carry && f.vx * d > 0 ? Math.min(FEEL.jumpSpeedMax, Math.abs(f.vx) * 0.85) : 0;
+    f.vx = d * Math.max(FEEL.jumpSpeed, own); f.vy = FEEL.on.jump ? jumpLaunch() : 6.3; this.set(f, 'jump'); this.ev.push({ t: 'jump', who: f.i, x: f.x });
+  }
+  /** A tap hops, a hold leaps, the fall is faster than the rise, and you can still lean on it in the air. */
+  private fly(f: Fighter): void {
+    if (!FEEL.on.jump) { this.gravity(f, 17); return; }
+    const up = !!(f.held & B.U), v0 = jumpLaunch(); let g = jumpGravity();
+    if (f.st === 'jump') {
+      if (!up && !f.cut && f.vy > 0 && f.f >= fr(FEEL.hopMinMs)) { f.cut = true; f.vy *= FEEL.hopCut; }
+      const d = f.held & B.R ? 1 : f.held & B.L ? -1 : 0; if (d && f.vx * d < FEEL.jumpSpeed) f.vx = d * Math.min(FEEL.jumpSpeed, f.vx * d + FEEL.airAccel * DT);
+    }
+    if (Math.abs(f.vy) < v0 * FEEL.hangShare && up && !f.cut) g *= FEEL.hangGravity; else if (f.vy < 0) g *= FEEL.fallGravity;
+    this.gravity(f, g);
+  }
+  private land(f: Fighter): void { const v = -f.vy; f.vy = 0; this.set(f, 'stand'); f.vx *= FEEL.on.carry ? 0.6 : 0; this.ev.push({ t: 'land', who: f.i, x: f.x, v }); }
+  private gravity(f: Fighter, g: number): void { f.x += f.vx * DT; f.vy -= g * DT; f.y += f.vy * DT; if (f.y <= 0) f.y = 0; }
 
   private pushApart(a: Fighter, b: Fighter): void {
     const lim = (f: Fighter) => { f.x = Math.max(-ARENA, Math.min(ARENA, f.x)); };
@@ -132,6 +178,7 @@ export class Fight {
   private contact(a: Fighter, d: Fighter): boolean {
     const mv = a.move; if (a.st !== 'attack' || !mv || a.touched || a.f <= mv.startup || a.f > mv.startup + mv.active) return false;
     if (d.st === 'down' || d.st === 'rise' || (mv.throws && (d.st === 'jump' || d.st === 'air' || d.st === 'hit' || d.y > 0.1))) return false;
+    if (d.st === 'dash' && d.walkDir < 0 && d.f <= fr(FEEL.slipMs)) return false;
     const dx = (d.x - a.x) * a.face; if (dx < -0.35 || dx > mv.reach + BODY * 0.6) return false;
     const top = d.y + (d.st === 'crouch' ? 1.35 : d.st === 'air' ? 1.2 : 1.85), y0 = a.y + mv.y0, y1 = a.y + mv.y1;
     return y1 >= d.y && y0 <= top;

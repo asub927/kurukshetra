@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { B, Fight, MAX_HP } from '../src/sim/fight.ts';
 import { Bot, LEVELS } from '../src/sim/ai.ts';
+import { FEEL, fr, setFeel } from '../src/sim/feel.ts';
 import { FIGHTERS } from '../src/sim/moves.ts';
 
 const ready = (gap = 1.3): Fight => { const g = new Fight(); while (g.phase === 'intro') g.step(0, 0); g.p[0].x = -gap / 2; g.p[1].x = gap / 2; g.ev = []; return g; };
@@ -34,4 +35,21 @@ describe('fight', () => {
     console.log(`legend beats novice ${hard}/60, Bhima wins ${bh}/${n}, mean match ${(len / n).toFixed(0)} s, forbidden per match ${(forb / n).toFixed(1)}`);
     expect(hard).toBeGreaterThan(48); expect(bh / n).toBeGreaterThan(0.35); expect(bh / n).toBeLessThan(0.65);
   }, 60000);
+});
+
+describe('movement', () => {
+  const dtap = (g: Fight, dir: number, gap: number) => { g.step(dir, 0); g.step(0, 0); run(g, gap - 2); g.step(dir, 0); };
+  const peak = (g: Fight, held: number) => { let top = 0, n = 0; g.step(B.U, 0); run(g, held - 1, B.U); do { g.step(0, 0); top = Math.max(top, g.p[0].y); n++; } while (g.p[0].st === 'jump'); return top; };
+  it('reaches full speed inside 100 ms and stops inside 80 ms', () => { const g = ready(6), full = FIGHTERS.bhima.walk * FEEL.walkScale; g.step(B.R, 0); expect(g.p[0].vx).toBeGreaterThan(0); expect(g.p[0].vx).toBeLessThan(full); run(g, 5, B.R); expect(g.p[0].vx).toBeCloseTo(full); run(g, 4); expect(g.p[0].vx).toBe(0); });
+  it('dashes on a double tap just inside the window and not just outside it', () => { const w = fr(FEEL.doubleTapMs), a = ready(6), b = ready(6); dtap(a, B.R, w); dtap(b, B.R, w + 1); expect(a.p[0].st).toBe('dash'); expect(b.p[0].st).toBe('walk'); });
+  it('does not dash on left then right', () => { const g = ready(6); tap(g, B.L); tap(g, B.R); run(g, 3); expect(g.ev.some((e) => e.t === 'dash')).toBe(false); });
+  it('a forward dash covers about a metre and cannot be chained without a rest', () => { const g = ready(6), x = g.p[0].x; for (let i = 0; i < 20; i++) g.step(i % 4 < 2 ? B.R : 0, 0); expect(g.ev.filter((e) => e.t === 'dash').length).toBe(1); expect(g.p[0].x - x).toBeGreaterThan(0.8); expect(g.p[0].x - x).toBeLessThan(2); });
+  it('a well-timed back dash slips a heavy blow, an early one does not', () => { const go = (before: number | null) => { const g = ready(1.2); g.step(0, B.HEAVY); g.step(0, B.HEAVY); const n = g.p[1].move!.startup; if (before === null) run(g, 40); else { run(g, n - before - 5); dtap(g, B.L, 3); run(g, 30); } return g.p[0].hp; }; expect(go(1)).toBe(MAX_HP); expect(go(10)).toBeLessThan(MAX_HP); expect(go(null)).toBeLessThan(MAX_HP); });
+  it('a dash turns into a blow and carries its speed', () => { const go = (dash: boolean) => { const g = ready(5); if (dash) { dtap(g, B.R, 3); run(g, fr(FEEL.dashCancelMs)); } const x = g.p[0].x; tap(g, B.HEAVY); run(g, 14); expect(g.p[0].move?.id).toBe('heavy'); return g.p[0].x - x; }; expect(go(true)).toBeGreaterThan(go(false) + 0.2); });
+  it('a dash never passes through the opponent', () => { const g = ready(1.2); dtap(g, B.R, 3); run(g, 12, B.R); expect(g.p[1].x - g.p[0].x).toBeGreaterThan(0.8); });
+  it('a tap hops, a hold leaps to about 1.4 m', () => { const hop = peak(ready(6), 1), leap = peak(ready(6), 24); expect(leap).toBeGreaterThan(1.25); expect(leap).toBeLessThan(1.6); expect(hop).toBeLessThan(leap * 0.6); expect(hop).toBeGreaterThan(0.3); });
+  it('a jump pressed just before landing still happens', () => { const g = ready(6); g.step(B.U, 0); run(g, 20, B.U); while (!(g.p[0].vy < 0 && g.p[0].y < 0.4)) g.step(0, 0); g.step(B.U, 0); run(g, 9, B.U); expect(g.ev.filter((e) => e.t === 'jump').length).toBe(2); });
+  it('the newest direction wins and the older one returns', () => { const g = ready(6); run(g, 8, B.R); run(g, 8, B.R | B.L); expect(g.p[0].vx).toBeLessThan(0); run(g, 8, B.R); expect(g.p[0].vx).toBeGreaterThan(0); });
+  it('light blows let you walk out early, heavy ones do not', () => { const free = (btn: number, id: string) => { const g = ready(6); tap(g, btn); const m = g.p[0].move!; expect(m.id).toBe(id); let n = 2; while (g.p[0].st === 'attack') { g.step(B.L, 0); n++; } return n - (m.startup + m.active + m.recovery); }; expect(free(B.LIGHT, 'light1')).toBeLessThan(-2); expect(free(B.HEAVY, 'heavy')).toBeGreaterThanOrEqual(0); });
+  it('every pattern can be switched off', () => { setFeel(false); try { const g = ready(6); dtap(g, B.R, 3); expect(g.p[0].st).toBe('walk'); run(g, 1); expect(g.p[0].vx).toBe(0); } finally { setFeel(true); } });
 });
