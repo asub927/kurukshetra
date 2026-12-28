@@ -74,6 +74,7 @@ export class Fight {
   }
   private start(f: Fighter, id: string): boolean {
     const mv = f.def.moves[id]!;
+    if (this.phase === 'finish') return false; // the finisher is free; never let an early press be refused for lack of fury
     if (mv.cost > f.meter) { f.bufBtn = 0; this.ev.push({ t: 'nometer', who: f.i }); return false; }
     f.meter -= mv.cost; f.bufBtn = 0; f.buf = 0; f.move = mv; f.st = 'attack'; f.f = 0; f.touched = false; f.armorUsed = false; if (!mv.air) f.vx = 0;
     if (mv.forbidden) { f.honour = Math.max(0, f.honour - 1); this.ev.push({ t: 'forbidden', who: f.i, move: mv }); }
@@ -88,6 +89,7 @@ export class Fight {
       f.crouchT += (((live && f.held & B.D) ? 1 : 0) - f.crouchT) * 0.35;
       if (!live) { if (f.st !== 'stand') this.set(f, 'stand'); return; }
       if (f.bufBtn === B.U) { f.bufBtn = 0; const d = f.held & 15; f.vx = d & B.R ? 2.7 : d & B.L ? -2.7 : 0; f.vy = 6.3; this.set(f, 'jump'); this.ev.push({ t: 'jump', who: f.i, x: f.x }); return; }
+      if (this.phase === 'finish' && this.phaseF > 40 && f.held & B.D && f.held & B.SPECIAL) { this.end(true); return; }
       const id = this.choose(f);
       if (id && this.phase === 'finish') { f.bufBtn = 0; if (id === 'super' || id === 'rush') this.end(true); return; }
       if (id && this.start(f, id)) return;

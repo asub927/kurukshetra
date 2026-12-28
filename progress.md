@@ -1,6 +1,6 @@
-Original prompt: Build the Bhima vs Duryodhana duel with realistic 3D fighters and motion capture. This should capture the mythology description.
+Original prompt: Go with option 1, hand-drawn 2D fighters, and redraw the lake and onlookers to match.
 
-- Done: two playable fighters, computer at three levels, two players, best of three, opening, both endings, menus, touch, gamepad.
-- Balance over 200 computer matches per pairing: mirrors 50/50, Bhima wins about 45% against Duryodhana.
-- Not measured: frame rate on a real graphics card. Sound was checked for errors only.
-- Next: more fighters, more story chapters.
+- Done: both fighters, onlookers, lake and nine story panels redrawn; 3D renderer replaced with Canvas 2D; rules unchanged except the finisher, which now accepts an early or held press.
+- Balance over 200 computer matches per pairing: Bhima wins about 45% against Duryodhana.
+- Not measured: frame rate on a real graphics card or phone, a physical gamepad. Sound was checked for errors only.
+- Next: more fighters, more story chapters, in-between drawings for smoother swings.

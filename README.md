@@ -1,6 +1,6 @@
 # Kurukshetra: The Last Duel
 
-A side-on 3D fighting game for the browser. Bhima and Duryodhana settle the war with maces beside the Dvaipayana lake at dusk, with Krishna, Arjuna, Yudhishthira and Balarama looking on.
+A hand-drawn 2D fighting game for the browser. Bhima and Duryodhana settle the war with maces beside the Dvaipayana lake at dusk, with Krishna, Arjuna, Yudhishthira and Balarama looking on.
 
 ## Play
 
@@ -28,11 +28,11 @@ A blow below the navel is forbidden. It deals heavy damage and fills the fury ba
 ## How it is built
 
 - `src/sim`: the rules at a fixed 60 steps a second, with no rendering code. Tests run it directly.
-- `src/anim`: motion capture playback and blending.
-- `src/render`: characters, cloth and hair, lake and sky, particles, colour grade.
+- `src/render`: Canvas 2D. Key drawings for each move, inked mace strokes, comic impact bursts, the lake in moving layers, and onlookers who react.
 - `src/cine.ts`: the opening and both endings.
 - `src/audio`: all effects and drums are synthesised. Narration is recorded.
-- `tools`: the Python pipeline that builds bodies, costumes and retargeted clips, plus browser test scripts.
+- `public/art`: 36 drawings per fighter, the onlookers, the lake and nine story panels, in a large and a small size.
+- `tools`: scripts that cut the drawings out, match their scale and pack them (`cut_art.py`, `key_art.py`, `pack_art.py`), and a browser test runner (`play.mjs`). The full-size source sheets are not in this repository.
 
 `npm test` checks the rules. `npm run build` type-checks and bundles.
 
