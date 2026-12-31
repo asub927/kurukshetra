@@ -43,3 +43,25 @@ export const FIGHTERS: Record<FighterId, FighterDef> = {
   duryodhana: { id: 'duryodhana', name: 'DURYODHANA', epithet: 'King of the Kauravas', walk: 2.0, back: 1.6, power: 0.98, speed: 1.07, superName: 'Kaushika Leap', moves: table(1.07, 'Kaushika Leap') },
 };
 export const total = (k: Move): number => k.startup + k.active + k.recovery;
+
+export interface FrameData {
+  startup: number;
+  active: number;
+  recovery: number;
+  total: number;
+  /** First and last fixed update that can make contact, one-based. */
+  activeStart: number;
+  activeEnd: number;
+  hitStop: number;
+}
+
+/** The frame contract for a move, derived from the authoritative table. */
+export const frameData = (k: Move): FrameData => ({
+  startup: k.startup,
+  active: k.active,
+  recovery: k.recovery,
+  total: total(k),
+  activeStart: k.startup + 1,
+  activeEnd: k.startup + k.active,
+  hitStop: k.stop,
+});
