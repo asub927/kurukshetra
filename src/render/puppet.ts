@@ -23,7 +23,7 @@ const FACE_KEYS = ['open', 'squint', 'lx', 'ly', 'inner', 'brow', 'smile', 'mout
 /** A jointed figure. Set a pose, a look and somewhere to look; springs and joint maths do the rest. */
 export class Puppet {
   readonly who: Who; private art: Art; private rig: Record<string, Part>; private want: Pose = { ...REST }; private at: Pose = { ...REST }; private v: Pose; private t: number; private seed: number;
-  private look: Look = { ...LOOKS.calm, lx: 0, ly: 0 }; private wantLook: Look = { ...LOOKS.calm, lx: 0, ly: 0 }; private blink = 2; private glance = 0; private gx = 0; private gy = 0; private talk = 0;
+  private look: Look = { ...LOOKS.calm, lx: 0, ly: 0 }; private wantLook: Look = { ...LOOKS.calm, lx: 0, ly: 0 }; private blink = 2; private glance = 0; private gx = 0; private gy = 0; private talk = 0; private fixedMouth: number | null = null;
   /** held thing, which hand, and how far along its handle the grip is (0 butt, 1 head) */ held: Prop | null = null; hand: 'n' | 'f' = 'n'; grip = 0.25; farFront = false; nearBehind = false; open = false; /** 1 bends the far elbow down, -1 lets it hang outwards; unset, it follows the height of the hand */ elbowF: number | null = null; private bend = -1; private bendN = 1; speed = 1; breath = 1; still = false;
   /** last drawn hand positions, in the figure's own metres with y up */ hands: { n: Pt; f: Pt } = { n: [0, 0], f: [0, 0] };
   /** fresh cuts on the chest and thighs, 0 to 1 */ wounds = 0; /** two open hands */ private get fig(): boolean { return !this.rig['body']; }
@@ -37,6 +37,10 @@ export class Puppet {
   /** Point the eyes; x forward, y down. */
   eyes(x: number, y: number): this { this.wantLook.lx = Math.max(-1, Math.min(1, x)); this.wantLook.ly = Math.max(-1, Math.min(1, y)); return this; }
   speak(seconds: number): this { this.talk = seconds; return this; }
+  /** Offline plate baking: freeze the springs and face at their targets. */
+  snap(): this { Object.assign(this.at, this.want); Object.assign(this.look, this.wantLook); for (const k in this.v) this.v[k as keyof Pose] = 0; this.bend = this.elbowF ?? (this.want.fy > 1.0 || this.want.fx > 0.44 ? 1 : -1); this.bendN = this.want.ny > 1.48 ? -1 : 1; this.gx = this.gy = 0; this.glance = 999; this.blink = 999; this.talk = 0; return this; }
+  /** Offline plate baking: hold a mouth opening instead of animating one. */
+  setMouth(v: number | null): this { this.fixedMouth = v; return this; }
 
   update(dt: number): void {
     this.t += dt; const n = Math.max(1, Math.ceil(dt / 0.009)), h = dt / n;
@@ -77,7 +81,7 @@ export class Puppet {
       this.hands[n ? 'n' : 'f'] = [k.end[0], -k.end[1]]; put(n ? 'un' : 'uf', n ? near : far, k.a); if (mine) prop(k.end); put(ln, k.mid, k.b);
     };
     const head = () => {
-      const e = r['head'] as unknown as HeadMeta, f = { ...this.look }; if (this.blink < 0 && f.open > 0.3) f.open *= Math.min(1, Math.abs(this.blink + 0.08) / 0.08); if (this.talk > 0) f.mouth = Math.max(f.mouth * 0.4, 0) + (0.16 + 0.5 * Math.abs(Math.sin(this.t * 11) * Math.sin(this.t * 6.3 + 1))) * (f.mouth > 0.5 ? 1.2 : 0.8);
+      const e = r['head'] as unknown as HeadMeta, f = { ...this.look }; if (this.blink < 0 && f.open > 0.3) f.open *= Math.min(1, Math.abs(this.blink + 0.08) / 0.08); if (this.fixedMouth !== null) f.mouth = this.fixedMouth; else if (this.talk > 0) f.mouth = Math.max(f.mouth * 0.4, 0) + (0.16 + 0.5 * Math.abs(Math.sin(this.t * 11) * Math.sin(this.t * 6.3 + 1))) * (f.mouth > 0.5 ? 1.2 : 0.8);
       c.save(); c.translate(neck[0], neck[1]); c.rotate(tip * 0.55 + p.head); c.translate(-e.a[0], -e.a[1]); c.drawImage(img('head'), 0, 0, e.w, e.h); face(c, e, f, this.t); c.restore();
     };
     if (!this.farFront) arm(false); if (this.nearBehind) arm(true); trunk(); head(); if (this.farFront) arm(false); if (!this.nearBehind) arm(true); c.restore();

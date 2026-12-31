@@ -5,6 +5,7 @@
  */
 import type { Art } from './art.ts';
 import type { CastWho } from './cast.ts';
+import type { SpeechLevel } from '../audio/speech.ts';
 import { PlateBuilder, type BuiltPlate } from './plates.ts';
 
 type C = CanvasRenderingContext2D;
@@ -44,6 +45,7 @@ export interface StageDraw {
 interface ActorState extends ActorPlace {
   id: string;
   plate: BuiltPlate;
+  talk: SpeechLevel;
   t: number;
   phase: number;
 }
@@ -76,12 +78,12 @@ export class StoryStage {
       if (o.bob !== undefined) prev.bob = o.bob;
     } else {
       this.actors.set(who, {
-        id, plate, t: 0, phase: phaseFor(who),
+        id, plate, talk: 0, t: 0, phase: phaseFor(who),
         x: o.x ?? 0, y: o.y ?? 0, s: o.s ?? 1, flip: !!o.flip,
         head: o.head ?? null, vx: o.vx ?? 0, sway: o.sway ?? 0, bob: o.bob ?? 0,
       });
     }
-    this.order = [...this.order.filter((w) => w !== who), who];
+    if (!prev) this.order.push(who);
     return plate;
   }
 
@@ -90,6 +92,11 @@ export class StoryStage {
     const plate = this.plates.any(id);
     this.show(id, { head });
     return plate;
+  }
+
+  /** Swap only the drawn mouth level; an actor keeps its place in the depth order. */
+  setTalk(who: CastWho, level: SpeechLevel): void {
+    const a = this.actors.get(who); if (a) a.talk = level;
   }
 
   set(who: CastWho, o: ActorOptions): void {
@@ -127,13 +134,14 @@ export class StoryStage {
     return [ox + unit * (a.x + (a.flip ? -1 : 1) * a.s * mx), oy - unit * (a.y + a.s * my)];
   }
 
-  private paint(c: C, p: BuiltPlate, a: ActorPlace, wobble = 0): void {
+  private paint(c: C, p: BuiltPlate, a: ActorPlace, wobble = 0, talk: SpeechLevel = 0): void {
+    const shown = talk ? this.plates.talk(p.id, talk) : p;
     c.save();
     c.translate(a.x, -a.y);
     c.rotate(wobble);
     c.scale(a.flip ? -a.s : a.s, a.s);
     c.translate(-p.w * p.ax, -(p.base + p.h));
-    c.drawImage(p.pic, 0, 0, p.w, p.h);
+    c.drawImage(shown.pic, 0, 0, p.w, p.h);
     if (a.head) {
       const h = this.plates.any(a.head);
       c.drawImage(h.pic, 0, 0, p.w, p.h);
@@ -159,14 +167,14 @@ export class StoryStage {
       const lift = a.bob ? Math.sin(a.t * 1.35 + a.phase) * a.bob : 0;
       const place: ActorPlace = { ...a, y: a.y + lift };
       if (o.shade) this.shadow(c, a.plate, place);
-      this.paint(c, a.plate, place, wobble);
+      this.paint(c, a.plate, place, wobble, a.talk);
     }
     c.restore();
   }
 
-  /** Draw one plate at an explicit place, used by the water-break reveal. */
-  drawAt(c: C, id: string | BuiltPlate, place: ActorPlace, wobble = 0): void {
+  /** Draw one plate at an explicit place, used by the water-break reveal and the finish inset. */
+  drawAt(c: C, id: string | BuiltPlate, place: ActorPlace, wobble = 0, talk: SpeechLevel = 0): void {
     const p = typeof id === 'string' ? this.plates.any(id) : id;
-    this.paint(c, p, place, wobble);
+    this.paint(c, p, place, wobble, talk);
   }
 }

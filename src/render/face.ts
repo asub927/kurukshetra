@@ -19,6 +19,7 @@ export const LOOKS = {
   shock: { open: 1.35, squint: 0, inner: 0.5, brow: 0.8, smile: -0.2, mouth: 0.6, teeth: 0, tears: 0 },
   pain: { open: 0.22, squint: 0.8, inner: -0.5, brow: -0.4, smile: -0.8, mouth: 0.5, teeth: 1, tears: 0 },
   shut: { open: 0, squint: 0, inner: 0.1, brow: 0, smile: 0, mouth: 0, teeth: 0, tears: 0 },
+  shame: { open: 0.16, squint: 0.1, inner: 0.55, brow: 0.2, smile: -0.65, mouth: 0, teeth: 0, tears: 0 },
   scorn: { open: 0.7, squint: 0.3, inner: -0.5, brow: 0.25, smile: 0.55, mouth: 0, teeth: 0, tears: 0 },
 } as const satisfies Record<string, Omit<Look, 'lx' | 'ly'>>;
 export type LookName = keyof typeof LOOKS;
