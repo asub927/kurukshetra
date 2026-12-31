@@ -1,6 +1,8 @@
 import './ui/style.css';
 import { Sound } from './audio/sound.ts';
 import { Cine } from './cine.ts';
+import { GameClock } from './clock.ts';
+import { Pace, cueForEvents } from './pace.ts';
 import { Art, FACES } from './render/art.ts';
 import { Camera } from './render/camera.ts';
 import { FighterView } from './render/fighter.ts';
@@ -28,7 +30,8 @@ async function boot(): Promise<void> {
   const views: Record<FighterId, FighterView> = { bhima: new FighterView(art, 'bhima'), duryodhana: new FighterView(art, 'dury') };
 
   let mode: Mode = 'load', g = new Fight(), bot: Bot | null = null, demo: Bot | null = null, two = false, level: keyof typeof LEVELS = 'warrior', blood = true, mine: FighterId = 'bhima', cine: Cine | null = null;
-  let acc = 0, clock = 0, slow = 0, slowK = 1, zoom = 0, zoomX = 0, zoomY = 0, fury = 0, furyX = 0, furyCol = '#b3151b', stark = 0, signal = 0, manual = false, paused: Mode = 'fight', resultWinner = 0, front = 0, choosePick = 0, told = false; // the whole opening plays once a visit, then only the challenge
+  let clock = 0, combatClock = 0, framePoseDt = 0, zoom = 0, zoomX = 0, zoomY = 0, fury = 0, furyX = 0, furyCol = '#b3151b', stark = 0, signal = 0, manual = false, paused: Mode = 'fight', resultWinner = 0, front = 0, choosePick = 0, told = false; // the whole opening plays once a visit, then only the challenge
+  const pace = new Pace({ reduced: still }), gameClock = new GameClock();
   const signaller = dress(new Puppet(art, 'arjuna', 2)), prompter = dress(new Puppet(art, 'krishna', 5));
 
   // ---------- menus
@@ -65,30 +68,30 @@ async function boot(): Promise<void> {
   function play(kind: 'intro' | 'bhima' | 'dury'): void { cine = new Cine(kind, art, sound, (s, w) => hud.caption(s, w), still, kind === 'intro' && told); if (kind === 'intro') told = true; }
   function startFight(): void {
     cine = null; const seed = (Math.random() * 1e9) | 0; g = two ? new Fight() : new Fight(mine, mine === 'bhima' ? 'duryodhana' : 'bhima'); bot = two ? null : new Bot(1, LEVELS[level], Q.has('seed') ? Number(Q.get('seed')) : seed); demo = Q.has('demo') ? new Bot(0, LEVELS.legend, 5) : null; input.solo = !two;
-    for (const v of Object.values(views)) v.reset(); for (const f of g.p) views[f.def.id].mark(f); fx.clear(); stage.crowd?.calm(true); hud.names(g, FACES); go('fight'); acc = slow = signal = fury = stark = zoom = 0; cam.snap(g.p[0].x, g.p[1].x);
+    for (const v of Object.values(views)) v.reset(); for (const f of g.p) views[f.def.id].mark(f); fx.clear(); stage.crowd?.calm(true); hud.names(g, FACES); go('fight'); signal = fury = stark = zoom = 0; gameClock.reset(); pace.reset(); combatClock = framePoseDt = 0; cam.snap(g.p[0].x, g.p[1].x);
   }
   function finale(w: number): void { resultWinner = w; hud.quiet(); if (g.phase === 'cine') { play(g.p[w]!.def.id === 'bhima' ? 'bhima' : 'dury'); go('cine'); sound.intensity = 0.15; } }
   function results(finished: boolean): void {
     const id = g.p[resultWinner]!.def.id; end.querySelector('h2')!.textContent = `${id === 'bhima' ? 'Bhima' : 'Duryodhana'} wins`;
     end.querySelector('p')!.textContent = id === 'bhima' ? (finished ? 'So the Shalya Parva tells it. The blow that ended the war was also the blow that mace law forbade. Balarama has left for Dwaraka, and he does not forgive it.' : 'The king falls, but his thigh is whole. The vow made in the dice hall is still waiting.') : 'This is a what if. In the epic Duryodhana falls here. In your telling the vow is broken, and Hastinapura keeps its king.'; mEnd.select(0); go('end'); sound.intensity = 0.12;
   }
-  const lens = (x: number, y: number, z = 1) => { zoom = z; zoomX = x; zoomY = y; }, drag = (t: number, k: number) => { slow = t; slowK = k; };
+  const lens = (x: number, y: number, z = 1) => { zoom = z; zoomX = x; zoomY = y; };
 
   function onEvent(e: Ev): void {
     const viewOf = (i: number) => views[g.p[i]!.def.id];
     switch (e.t) {
       case 'swing': front = e.who; sound.whoosh(!!e.move.big); if (e.move.id === 'rush') { fx.dust(g.p[e.who]!.x, 10, 1); hud.note(e.who, 'Charge'); viewOf(e.who).rim = 0.6; viewOf(e.who).rimCol = '#ff8a1f'; } break;
-      case 'super': front = e.who; sound.conch(1.1, 0.3); sound.whoosh(true); hud.note(e.who, e.move.name); viewOf(e.who).rim = 1.2; viewOf(e.who).rimCol = '#ffd34d'; drag(0.55, 0.22); lens(g.p[e.who]!.x, 1.4, 1.1); fury = 0.62; furyX = g.p[e.who]!.x; furyCol = g.p[e.who]!.def.id === 'bhima' ? '#d9541a' : '#7a1f63'; break;
+      case 'super': front = e.who; sound.conch(1.1, 0.3); sound.whoosh(true); hud.note(e.who, e.move.name); viewOf(e.who).rim = 1.2; viewOf(e.who).rimCol = '#ffd34d'; lens(g.p[e.who]!.x, 1.4, 1.1); fury = 0.62; furyX = g.p[e.who]!.x; furyCol = g.p[e.who]!.def.id === 'bhima' ? '#d9541a' : '#7a1f63'; break;
       case 'forbidden': front = e.who; hud.note(e.who, 'Honour lost', true); sound.deny(); viewOf(e.who).rim = 0.8; viewOf(e.who).rimCol = '#ff3b26'; stage.crowd?.see('forbidden'); break;
       case 'hit': {
-        const p = Math.min(1.5, e.dmg / 130), dir = g.p[1 - e.who]!.face, bad = !!e.move.forbidden; sound.hit(p, bad); if (e.dmg > 90) sound.clang(0.35); viewOf(e.who).flash = 1; front = 1 - e.who; const at = viewOf(1 - e.who).contact(g.p[1 - e.who]!, g.p[e.who]!.x, e.x, e.y);
+        const p = Math.min(1.5, e.dmg / 130), dir = g.p[1 - e.who]!.face, bad = !!e.move.forbidden; sound.hit(p, bad); if (e.dmg > 90) sound.clang(0.35); viewOf(e.who).flash = 1; viewOf(e.who).impact(dir, p, g.p[e.who]!.face); front = 1 - e.who; const at = viewOf(1 - e.who).contact(g.p[1 - e.who]!, g.p[e.who]!.x, e.x, e.y);
         fx.burst(at[0], at[1], 0.55 + p * 0.62, bad ? '#ff4a2a' : '#ffc928', '#fffdf0', e.dmg > 150 ? 'धड़ाम!' : ''); fx.sparks(at[0], at[1], dir, Math.round(4 + p * 9)); if (blood && e.dmg > 45) fx.blood(at[0], at[1], dir, Math.round(3 + p * 9)); cam.shake(0.2 + p * 0.42);
-        hud.combo(1 - e.who, e.combo, g.p[1 - e.who]!.comboDmg); if (e.counter) hud.note(1 - e.who, 'Counter'); if (e.dmg > 85 && !bad) stage.crowd?.see(g.p[e.who]!.def.id === 'bhima' ? 'bhimaHit' : 'duryHit'); if (e.dmg > 150) { drag(0.3, 0.25); lens(e.x, e.y); } break; }
-      case 'block': sound.clang(0.8); fx.burst(e.x, e.y, 0.42, '#d9ecff', '#ffffff'); fx.sparks(e.x, e.y, -g.p[e.who]!.face, 7, '#ffe9a8'); cam.shake(0.18); break;
-      case 'parry': sound.clang(1.2, true); front = e.who; fx.ring(e.x, e.y); fx.burst(e.x, e.y, 0.7, '#7fe0ff', '#ffffff'); fx.sparks(e.x, e.y, g.p[e.who]!.face, 16, '#bdf3ff'); cam.shake(0.35); hud.note(e.who, 'Parry'); viewOf(e.who).rim = 0.5; viewOf(e.who).rimCol = '#a5ecff'; drag(0.2, 0.3); stage.crowd?.see('parry'); break;
+        hud.combo(1 - e.who, e.combo, g.p[1 - e.who]!.comboDmg); if (e.counter) hud.note(1 - e.who, 'Counter'); if (e.dmg > 85 && !bad) stage.crowd?.see(g.p[e.who]!.def.id === 'bhima' ? 'bhimaHit' : 'duryHit'); if (e.dmg > 150) lens(e.x, e.y); break; }
+      case 'block': sound.clang(0.8); viewOf(e.who).impact(g.p[1 - e.who]!.face, 0.35, g.p[e.who]!.face); fx.burst(e.x, e.y, 0.42, '#d9ecff', '#ffffff'); fx.sparks(e.x, e.y, -g.p[e.who]!.face, 7, '#ffe9a8'); cam.shake(0.18); break;
+      case 'parry': sound.clang(1.2, true); front = e.who; viewOf(1 - e.who).impact(g.p[e.who]!.face, 0.7, g.p[1 - e.who]!.face); fx.ring(e.x, e.y); fx.burst(e.x, e.y, 0.7, '#7fe0ff', '#ffffff'); fx.sparks(e.x, e.y, g.p[e.who]!.face, 16, '#bdf3ff'); cam.shake(0.35); hud.note(e.who, 'Parry'); viewOf(e.who).rim = 0.5; viewOf(e.who).rimCol = '#a5ecff'; stage.crowd?.see('parry'); break;
       case 'jump': fx.dust(e.x, 5, 0.7); sound.step(); break; case 'land': viewOf(e.who).land(e.v); fx.dust(e.x, Math.round(3 + e.v * 0.6), 0.5 + e.v * 0.05); sound.thud(0.15 + e.v * 0.035); if (e.v > 6) cam.shake(0.1); break;
       case 'dash': fx.dust(e.x - e.dir * 0.3, 6, 0.6, -e.dir); sound.step(); sound.whoosh(false); break; case 'skid': fx.dust(e.x + e.dir * 0.2, 3, 0.45, e.dir); sound.step(); break; case 'fall': fx.slam(e.x, 0.8); sound.thud(0.9); cam.shake(0.4); break; case 'step': sound.step(); fx.dust(e.x, 1, 0.35); break;
-      case 'ko': drag(1.1, 0.22); lens(g.p[e.who]!.x, 1.2, 1.4); stark = 0.16; sound.rumble(); stage.crowd?.see('ko'); if (g.phase !== 'finish') hud.shout('Down', '', 1.6, true); break;
+      case 'ko': lens(g.p[e.who]!.x, 1.2, 1.4); stark = 0.16; sound.rumble(); stage.crowd?.see('ko'); if (g.phase !== 'finish') hud.shout('Down', '', 1.6, true); break;
       case 'round': hud.shout(g.p[0].wins + g.p[1].wins >= 2 ? 'Last round' : `Round ${['one', 'two', 'three', 'four', 'five'][e.n - 1] ?? e.n}`, e.n === 1 ? 'Best of three' : '', 1.45); sound.conch(1.5, 0.32); hud.combo(0, 0, 0); hud.combo(1, 0, 0); for (const f of g.p) { views[f.def.id].reset(); views[f.def.id].mark(f); } fx.clear(); stage.crowd?.calm(); break;
       case 'fight': hud.shout('Fight', '', 0.75); sound.thud(1.2); break; case 'timeup': hud.shout('Time', '', 1.1); break;
       case 'finish': { hud.note(0, ''); hud.note(1, ''); const id = g.p[e.winner]!.def.id, human = e.winner === 0 || two; hud.shout(id === 'bhima' ? 'Keep the vow' : 'End the war', human ? (coarse ? 'Down and Fury' : e.winner === 0 ? 'S and U together' : 'Down and quote together') : '', 5.6, true); if (id === 'bhima') signal = 5; sound.conch(2.4, 0.3); if (id === 'bhima') stage.crowd?.see('signal'); break; }
@@ -99,7 +102,14 @@ async function boot(): Promise<void> {
   }
 
   // ---------- frame
-  const step = () => { const [a, b] = input.masks(); for (const f of g.p) views[f.def.id].mark(f); g.step(demo ? demo.next(g) : a, bot ? bot.next(g) : b); for (const e of g.ev.splice(0)) onEvent(e); };
+  const step = () => {
+    const [a, b] = input.masks(); for (const f of g.p) views[f.def.id].mark(f);
+    const awake = g.hitstop === 0;
+    g.step(demo ? demo.next(g) : a, bot ? bot.next(g) : b);
+    if (awake) { combatClock += DT; framePoseDt += DT; for (const v of Object.values(views)) v.advanceReaction(DT); }
+    const events = g.ev.splice(0); const cue = cueForEvents(events); if (cue) pace.request(cue);
+    for (const e of events) onEvent(e);
+  };
   const backdrop = (): Mode => (mode === 'pause' || (mode === 'moves' && back === 'pause') ? 'fight' : mode === 'end' ? (cine ? 'cine' : 'fight') : mode);
   function advance(dt: number): void {
     clock += dt; sound.tick(); if (mode === 'pause' || (mode === 'moves' && back === 'pause')) return;
@@ -108,10 +118,17 @@ async function boot(): Promise<void> {
     if (mode === 'choose') { choosePick += ((mChoose.i ? 1 : -1) - choosePick) * (1 - Math.exp(-dt * 9)); return; }
     if (mode === 'end' && cine) { cine.idle(dt); return; }
     if (mode !== 'fight' && mode !== 'end') return;
-    let td = dt; if (slow > 0) { slow -= dt; td = dt * slowK; }
-    if (mode === 'fight') { acc = Math.min(acc + td, 0.1); while (acc >= DT && mode === 'fight') { acc -= DT; step(); } if (mode === 'fight' && g.phase === 'over' && g.phaseF > 110) results(false); }
-    const [p, q] = g.p, frozen = g.hitstop > 0; for (const f of g.p) views[f.def.id].update(f, frozen ? dt * 0.5 : td, clock, Math.min(1, acc / DT), g.phase, g.phaseF, frozen);
-    fury = Math.max(0, fury - dt); signal = Math.max(0, signal - dt); stark = Math.max(0, stark - dt); zoom = Math.max(0, zoom - dt * 1.6); stage.update(td); stage.crowd?.update(td, p.x, q.x, 1 - Math.min(p.hp, q.hp) / 1000); fx.update(frozen ? dt * 0.35 : td); cam.follow(dt, p.x, q.x, Math.max(p.y, q.y), zoom, zoomX, zoomY); cam.tick(dt);
+    let poseDt = 0;
+    if (mode === 'fight') {
+      framePoseDt = 0;
+      gameClock.advance(dt, pace, () => { if (mode !== 'fight') return false; step(); return mode === 'fight'; });
+      poseDt = framePoseDt;
+      if (mode === 'fight' && g.phase === 'over' && g.phaseF > 110) results(false);
+    } else {
+      poseDt = dt; combatClock += dt; for (const v of Object.values(views)) v.advanceReaction(dt);
+    }
+    const [p, q] = g.p, frozen = g.hitstop > 0; for (const f of g.p) views[f.def.id].update(f, dt, poseDt, combatClock, frozen ? 1 : gameClock.remainder, g.phase, g.phaseF, frozen);
+    fury = Math.max(0, fury - dt); signal = Math.max(0, signal - dt); stark = Math.max(0, stark - dt); zoom = Math.max(0, zoom - dt * 1.6); stage.update(dt); stage.crowd?.update(dt, p.x, q.x, 1 - Math.min(p.hp, q.hp) / 1000); fx.update(dt); cam.follow(dt, p.x, q.x, Math.max(p.y, q.y), zoom, zoomX, zoomY); cam.tick(dt);
     sound.intensity = g.phase === 'fight' ? 0.5 + 0.5 * (1 - Math.min(p.hp, q.hp) / 1000) : 0.35; hud.update(g);
   }
 
@@ -160,7 +177,7 @@ async function boot(): Promise<void> {
   }
   // ---------- hooks for automated tests
   const w = window as unknown as Record<string, unknown>;
-  w['render_game_to_text'] = () => JSON.stringify({ note: 'x in metres, right positive; y up; frames at 60 Hz', mode, phase: g.phase, round: g.round, time: Math.ceil(g.time), cineT: cine ? +cine.t.toFixed(2) : null, fighters: g.p.map((f) => ({ id: f.def.id, x: +f.x.toFixed(2), y: +f.y.toFixed(2), face: f.face, state: f.st, move: f.move?.id ?? null, f: f.f, hp: f.hp, fury: Math.round(f.meter), honour: f.honour, wins: f.wins })) });
+  w['render_game_to_text'] = () => JSON.stringify({ note: 'x in metres, right positive; y up; frames at 60 Hz', mode, phase: g.phase, round: g.round, time: Math.ceil(g.time), cineT: cine ? +cine.t.toFixed(2) : null, pace: { scale: +pace.scale.toFixed(3), kind: pace.kind, active: pace.active }, simTime: +gameClock.simTime.toFixed(3), fighters: g.p.map((f) => ({ id: f.def.id, x: +f.x.toFixed(2), y: +f.y.toFixed(2), face: f.face, state: f.st, move: f.move?.id ?? null, f: f.f, hp: f.hp, fury: Math.round(f.meter), honour: f.honour, wins: f.wins })) });
   w['advanceTime'] = (ms: number, render = true) => { manual = true; const n = Math.max(1, Math.round(ms / (1000 / 60))); for (let i = 0; i < n; i++) advance(1 / 60); if (render) draw(); };
   w['resumeTime'] = () => { manual = false; last = performance.now(); }; w['__g'] = () => g; w['__play'] = (k: 'intro' | 'bhima' | 'dury') => { sound.start(); resultWinner = 0; told = false; play(k); go(k === 'intro' ? 'intro' : 'cine'); };
 

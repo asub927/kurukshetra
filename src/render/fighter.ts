@@ -1,6 +1,7 @@
 import type { Fighter } from '../sim/fight.ts';
 import type { Art } from './art.ts';
 import { KEYS, poseOf, type Pose } from './pose.ts';
+import { ImpactReaction } from './reaction.ts';
 
 type C = CanvasRenderingContext2D;
 const INK = '#160e10';
@@ -8,21 +9,32 @@ const INK = '#160e10';
 const PATH: Record<string, 'over' | 'under' | 'line' | 'flat'> = { light1: 'line', light2: 'over', light3: 'flat', crouch: 'under', heavy: 'over', swing: 'flat', launch: 'under', thigh: 'flat', air: 'over', rush: 'flat', super: 'over' };
 
 export class FighterView {
-  private art: Art; private id: string; private last = ''; private pop = 0; private px = 0; private py = 0; private ghosts: { n: string; x: number; y: number; face: number; p: Pose; a: number }[] = []; private gt = 0; private vx = 0; private lean = 0; private sq = 0; private sv = 0;
+  private art: Art; private id: string; private last = ''; private pop = 0; private px = 0; private py = 0; private ghosts: { n: string; x: number; y: number; face: number; p: Pose; a: number }[] = []; private gt = 0; private vx = 0; private lean = 0; private sq = 0; private sv = 0; private reaction = new ImpactReaction();
   flash = 0; rim = 0; rimCol = '#ffd34d'; private pose: Pose | null = null; x = 0; y = 0;
   constructor(art: Art, id: 'bhima' | 'dury') { this.art = art; this.id = id; }
-  reset(): void { this.last = ''; this.ghosts.length = 0; this.flash = this.rim = this.vx = this.lean = this.sq = this.sv = 0; this.pose = null; }
+  reset(): void { this.last = ''; this.ghosts.length = 0; this.flash = this.rim = this.vx = this.lean = this.sq = this.sv = 0; this.pose = null; this.reaction.reset(); }
+  /** The pose drawn this frame, after combat pose, lean, squash, and impact reaction. */
+  get currentPose(): Pose | null { return this.pose; }
+  /** Add a blow in world knockback direction. Call before the frozen frame is drawn. */
+  impact(worldDir: number, force: number, face: number): void { this.reaction.impact(worldDir, force, face); }
+  /** Age the damped reaction in combat-pose seconds. Zero during hit-stop. */
+  advanceReaction(dt: number): void { this.reaction.update(dt); }
   /** Knees give on landing, then spring back. `v` is the falling speed in metres per second. */
   land(v: number): void { this.sv = -Math.min(2.6, v * 0.3); }
   /** Remember where the fighter was, so drawing can sit between two simulation steps. */
   mark(f: Fighter): void { this.px = f.x; this.py = f.y; }
 
-  update(f: Fighter, dt: number, t: number, lead: number, phase: string, phaseF: number, frozen: boolean): void {
-    const jump = Math.abs(f.x - this.px) > 0.6; this.x = jump ? f.x : this.px + (f.x - this.px) * lead; this.y = jump ? f.y : this.py + (f.y - this.py) * lead;
+  /**
+   * `dt` is cosmetic time (flash, after-images, flourish). `poseDt` is combat-pose time and is
+   * zero during hit-stop; `t` is the frozen combat clock used for breathing and wobble.
+   */
+  update(f: Fighter, dt: number, poseDt: number, t: number, lead: number, phase: string, phaseF: number, frozen: boolean): void {
+    const follow = frozen ? 1 : lead, jump = Math.abs(f.x - this.px) > 0.6; this.x = jump ? f.x : this.px + (f.x - this.px) * follow; this.y = jump ? f.y : this.py + (f.y - this.py) * follow;
     const p = this.pose = poseOf(f, t, phase, phaseF), free = f.st === 'stand' || f.st === 'walk';
+    const r = this.reaction.pose(); p.dx += r.dx; p.dy += r.dy; p.rot += r.rot; p.sx *= r.sx; p.sy *= r.sy;
     // the body leans into a start and back from a stop, a few degrees at most
-    this.vx += (f.vx - this.vx) * (1 - Math.exp(-dt * 11)); const want = free ? Math.max(-0.12, Math.min(0.12, (this.vx * 0.014 + (f.vx - this.vx) * 0.05) * f.face)) : 0; this.lean += (want - this.lean) * (1 - Math.exp(-dt * 20)); p.rot += this.lean;
-    for (let i = 0; i < 2; i++) { this.sv += (-this.sq * 520 - this.sv * 30) * Math.min(dt, 0.033) / 2; this.sq += this.sv * Math.min(dt, 0.033) / 2; } if (free || f.st === 'crouch') { p.sy *= 1 + this.sq; p.sx *= 1 - this.sq * 0.6; }
+    this.vx += (f.vx - this.vx) * (1 - Math.exp(-poseDt * 11)); const want = free ? Math.max(-0.12, Math.min(0.12, (this.vx * 0.014 + (f.vx - this.vx) * 0.05) * f.face)) : 0; this.lean += (want - this.lean) * (1 - Math.exp(-poseDt * 20)); p.rot += this.lean;
+    const sdt = Math.min(poseDt, 0.033); for (let i = 0; i < 2; i++) { this.sv += (-this.sq * 520 - this.sv * 30) * sdt / 2; this.sq += this.sv * sdt / 2; } if (free || f.st === 'crouch') { p.sy *= 1 + this.sq; p.sx *= 1 - this.sq * 0.6; }
     if (p.n !== this.last) { this.last = p.n; this.pop = f.st === 'walk' ? 0 : 1; }
     this.pop = Math.max(0, this.pop - dt * 9); this.flash = Math.max(0, this.flash - dt * 13); this.rim = Math.max(0, this.rim - dt * 1.4);
     // after-images behind the two fury moves
