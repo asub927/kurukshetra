@@ -1,5 +1,6 @@
 import { FEEL, fr, jumpGravity, jumpLaunch } from './feel.ts';
 import { FIGHTERS, total, type FighterDef, type FighterId, type Move } from './moves.ts';
+import { findContact, type Contact } from './contact.ts';
 
 export const DT = 1 / 60, ARENA = 5.4, MAX_HP = 1000, ROUND_TIME = 75, BUFFER = 7, PARRY = 8, BODY = 0.42;
 /** Frames without touching guard before a press can parry again; frames a grab can be escaped; frames safe from grabs after being stunned. */
@@ -62,7 +63,12 @@ export class Fight {
     if (this.phase === 'finish') { this.finishLeft -= DT; if (this.finishLeft <= 0) this.end(false); }
     for (const f of this.p) this.update(f, this.p[1 - f.i]!);
     this.pushApart(p, q);
-    if (this.phase === 'fight' || this.phase === 'finish') { const mp = p.move, mq = q.move, both = [this.contact(p, q), this.contact(q, p)], ha = both[0] && !(mp!.throws && both[1] && !mq!.throws), hb = both[1] && !(mq!.throws && both[0] && !mp!.throws); if (ha) this.resolve(p, q, mp!); if (hb && this.phase === 'fight') this.resolve(q, p, mq!); }
+    if (this.phase === 'fight' || this.phase === 'finish') {
+      const mp = p.move, mq = q.move, both = [findContact(p, q, BODY), findContact(q, p, BODY)];
+      const ha = !!both[0] && !(mp!.throws && both[1] && !mq!.throws), hb = !!both[1] && !(mq!.throws && both[0] && !mp!.throws);
+      if (ha) this.resolve(p, q, mp!, false, both[0]);
+      if (hb && this.phase === 'fight') this.resolve(q, p, mq!, false, both[1]);
+    }
     for (const f of this.p) f.x = Math.max(-ARENA, Math.min(ARENA, f.x));
     for (const f of this.p) if (f.st === 'hit' || f.st === 'block' || f.st === 'down' || f.st === 'rise') f.safe = GRAB_SAFE; else if (f.safe > 0) f.safe--;
     for (const f of this.p) { const o = this.p[1 - f.i]!; if (f.st !== 'hit' && f.st !== 'air' && f.st !== 'down') { if (o.combo && f.st !== 'rise') { o.combo = 0; o.comboDmg = 0; } f.juggle = 0; f.ghost += (f.hp - f.ghost) * 0.08; } }
@@ -195,23 +201,14 @@ export class Fight {
     const left = need - Math.abs(b.x - a.x); if (left > 0) { if (Math.abs(a.x) >= ARENA) b.x += s * left; else a.x -= s * left; }
   }
 
-  private contact(a: Fighter, d: Fighter): boolean {
-    const mv = a.move; if (a.st !== 'attack' || !mv || a.touched || a.f <= mv.startup || a.f > mv.startup + mv.active) return false;
-    if (d.st === 'down' || d.st === 'rise' || (mv.throws && (d.st === 'jump' || d.st === 'air' || d.st === 'hit' || d.st === 'block' || d.safe > 0 || d.y > 0.1))) return false;
-    if (mv.air && d.move?.ducks && d.f >= d.move.ducks && d.f <= d.move.startup + d.move.active) return false;
-    if (d.st === 'dash' && d.walkDir < 0 && d.f <= fr(FEEL.slipMs)) return false;
-    const dx = (d.x - a.x) * a.face; if (dx < -0.35 || dx > mv.reach + BODY * 0.6) return false;
-    const top = d.y + (d.st === 'crouch' ? 1.35 : d.st === 'air' ? 1.2 : 1.85), y0 = a.y + mv.y0, y1 = a.y + mv.y1;
-    return y1 >= d.y && y0 <= top;
-  }
-
-  private resolve(a: Fighter, d: Fighter, mv: Move, gripped = false): void {
+  private resolve(a: Fighter, d: Fighter, mv: Move, gripped = false, at: Contact | null = null): void {
     if (mv.throws && !gripped) {
       if (this.clinch) { this.escape(d, a); return; } // both grabbed at once
       a.touched = true; d.caught = true; this.clinch = { by: a.i, f: 0 }; this.ev.push({ t: 'grab', who: d.i, x: (a.x + d.x) / 2, y: 1.4 });
       if (d.st === 'attack' && d.move?.throws) this.escape(a, d); return;
     }
-    a.touched = true; const o = d, x = (a.x + d.x) / 2 + a.face * 0.2, y = mv.forbidden ? 0.75 : d.y + (d.st === 'crouch' ? 1.1 : 1.45);
+    a.touched = true; const o = d;
+    const x = at?.x ?? (a.x + d.x) / 2 + a.face * 0.2, y = at?.y ?? (mv.forbidden ? 0.75 : d.y + (d.st === 'crouch' ? 1.1 : 1.45));
     const canGuard = (d.st === 'stand' || d.st === 'walk' || d.st === 'crouch' || d.st === 'block') && !!(d.held & B.GUARD) && mv.guard !== 'none';
     const low = !!(d.held & B.D), right = mv.guard === 'any' || (mv.guard === 'crouch') === low;
     if (canGuard && right) {
