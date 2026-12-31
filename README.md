@@ -54,7 +54,7 @@ These rules live in `src/sim`. The tests check them, and also play 14 one-trick 
 
 ## The story
 
-The scenes are played live by jointed figures. You can skip any of them.
+The scenes are composed from complete 2D plates. You can skip any of them.
 
 **Opening.** Duryodhana hides under the lake, its water made hard by his own power. Yudhishthira calls him out, and he rises wounded with his mace on his shoulder. Balarama returns from 42 days of pilgrimage and leads everyone to Samantapanchaka, where a warrior who falls in battle reaches heaven.
 
@@ -78,8 +78,8 @@ The movement follows [Second Nature](https://secondnature.sunilpai.dev), a guide
 
 - `src/sim`: the rules at a fixed 60 steps a second, with no rendering code. Tests run it directly.
 - `src/render`: Canvas 2D. Key drawings for each move, inked mace strokes, comic impact bursts, and the ground in moving layers.
-- `src/render/puppet.ts` and `face.ts`: figures built from drawn parts on joints, with faces drawn in code. `crowd.ts` gives each onlooker his own reactions, delay and temper during the fight.
-- `src/cine.ts`: the opening and both endings, played live.
+- `src/render/puppet.ts` and `face.ts`: figures built from drawn parts on joints, with faces drawn in code. `plates.ts` bakes the four supporting characters into fixed 2D plates once, while Bhima and Duryodhana use their fight drawings. `story-poses.ts` lists those plates, and `crowd.ts` gives each onlooker his own reaction sequence during the fight.
+- `src/cine.ts`: the opening and both endings, sequenced from those plates and timed to the recorded narration. `src/audio/speech.ts` holds the discrete mouth frames for spoken lines.
 - `src/audio`: all effects and drums are synthesised. Narration is recorded.
 - `public/art`: 36 drawings per fighter, the jointed parts, the grounds and the title, in a large and a small size.
 - `tools`: scripts that cut the drawings out, match their scale and pack them (`cut_art.py`, `key_art.py`, `pack_art.py`, then `pack_rigs.py` for the jointed parts), `lab.html`, which compares a drawn fighter with a jointed one, and a browser test runner (`play.mjs`). The full-size source sheets are not in this repository.

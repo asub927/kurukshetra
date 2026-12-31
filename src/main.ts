@@ -4,10 +4,9 @@ import { Cine } from './cine.ts';
 import { Art, FACES } from './render/art.ts';
 import { Camera } from './render/camera.ts';
 import { FighterView } from './render/fighter.ts';
-import { dress, slap } from './render/crowd.ts';
 import { Fx, rays } from './render/fx.ts';
-import { Puppet } from './render/puppet.ts';
 import { Stage } from './render/stage.ts';
+import { StoryStage } from './render/story.ts';
 import { Bot, LEVELS } from './sim/ai.ts';
 import { DT, Fight, type Ev } from './sim/fight.ts';
 import { setFeel } from './sim/feel.ts';
@@ -29,7 +28,7 @@ async function boot(): Promise<void> {
 
   let mode: Mode = 'load', g = new Fight(), bot: Bot | null = null, demo: Bot | null = null, two = false, level: keyof typeof LEVELS = 'warrior', blood = true, mine: FighterId = 'bhima', cine: Cine | null = null;
   let acc = 0, clock = 0, slow = 0, slowK = 1, zoom = 0, zoomX = 0, zoomY = 0, fury = 0, furyX = 0, furyCol = '#b3151b', stark = 0, signal = 0, manual = false, paused: Mode = 'fight', resultWinner = 0, front = 0, choosePick = 0, told = false; // the whole opening plays once a visit, then only the challenge
-  const signaller = dress(new Puppet(art, 'arjuna', 2)), prompter = dress(new Puppet(art, 'krishna', 5));
+  const panel = new StoryStage(art);
 
   // ---------- menus
   const blip = () => sound.ui();
@@ -45,7 +44,7 @@ async function boot(): Promise<void> {
   const row = (n: string, d: string, k: string) => `<div><p>${n}<span>${d}</span></p><p>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</p></div>`;
   const moves = pane('moves', `<h2>Moves</h2><p class="law">Mace law forbids any blow below the navel. Strike the thighs and you gain fury and heavy damage, but you lose honour. Each honour lost makes every hit on you hurt 12% more for the rest of the match.</p><div class="moves">${row('Move, jump, crouch', 'Player two: arrow keys', 'A D W S')}${row('Dash', 'Tap a direction twice. Strike, jump or guard out of it', 'D D')}${row('Hop or leap', 'Tap for a low hop, hold for a full leap', 'W')}${row('Guard', 'Tap just before a blow lands to parry it. Frantic tapping only blocks', 'Space')}${row('Light, up to three in a row', 'Player two: comma', 'J')}${row('Splitting blow', 'Player two: full stop', 'K')}${row('Wheeling mace', 'Knocks down', 'Forward K')}${row('Earth to sky', 'Launches. Follow it with a charge', 'Back K')}${row('Forbidden blow', 'Only a crouching guard stops it. Costs honour', 'S K')}${row('Rising strike', 'Beats a leaping attacker', 'S J')}${row('Lion kick', 'Makes room. Player two: slash', 'L')}${row('Leaping smash', 'Must be guarded standing', 'W K')}${row('Wrestler’s hold', 'Beats a guard, loses to a blow. Same buttons break free', 'Space J')}${row('Charge', 'A third of your fury. Player two: quote', 'U')}${row('Fury of Vayu, Kaushika Leap', 'Full fury', 'S U')}${row('Finish', 'When the loser sways after round two', 'S U')}</div><p class="foot">A gamepad works too: X light, Y heavy, A kick, right trigger guard, B fury. Player two guards with right Shift.</p><div class="menu"></div>`);
   const mMoves = new Menu(moves.querySelector('.menu')!, [{ label: 'Back', act: () => { blip(); go(back); } }], blip);
-  const credits = pane('credits', '<h2>Credits</h2><p class="law">Story after the Shalya Parva of the Mahabharata, sections 30 to 34 and 55 to 61, in the Ganguli translation. Speeches are shortened from it.</p><p class="foot">Characters and places: original designs drawn with an image model in the spirit of classic Indian mythological comics. Story scenes, faces and the onlookers’ movement: played live in code. Not affiliated with any publisher.<br>Narration made with a speech model. Drums and effects are synthesised in the browser.<br>Type: Rozha One, Kalam and Mukta, SIL Open Font License.</p><div class="menu"></div>');
+  const credits = pane('credits', '<h2>Credits</h2><p class="law">Story after the Shalya Parva of the Mahabharata, sections 30 to 34 and 55 to 61, in the Ganguli translation. Speeches are shortened from it.</p><p class="foot">Characters and places: original designs drawn with an image model in the spirit of classic Indian mythological comics. Story scenes and the onlookers’ movement: composed in code from pre-drawn 2D plates. Not affiliated with any publisher.<br>Narration made with a speech model. Drums and effects are synthesised in the browser.<br>Type: Rozha One, Kalam and Mukta, SIL Open Font License.</p><div class="menu"></div>');
   const mCredits = new Menu(credits.querySelector('.menu')!, [{ label: 'Back', act: () => { blip(); go('title'); } }], blip);
   const end = pane('end', '<h2></h2><p></p><div class="menu"></div>'); const mEnd = new Menu(end.querySelector('.menu')!, [{ label: 'Fight again', act: () => { sound.ui(true); begin(false); } }, { label: 'Main menu', act: () => { blip(); go('title'); } }], blip);
   const pauseP = pane('pause', '<h2>Paused</h2><div class="menu"></div>'); const mPause = new Menu(pauseP.querySelector('.menu')!, [{ label: 'Resume', act: () => { sound.suspend(false); go(paused); } }, { label: 'Moves', act: () => { back = 'pause'; go('moves'); } }, { label: 'Sound', note: () => (sound.muted ? 'Off' : 'On'), act: () => sound.mute(!sound.muted) }, { label: 'Main menu', act: () => { sound.suspend(false); go('title'); } }], blip);
@@ -104,7 +103,6 @@ async function boot(): Promise<void> {
   function advance(dt: number): void {
     clock += dt; sound.tick(); if (mode === 'pause' || (mode === 'moves' && back === 'pause')) return;
     if ((mode === 'intro' || mode === 'cine') && cine) { cine.update(dt); if (cine.done) { if (mode === 'intro') startFight(); else results(true); } return; }
-    if (signal > 0) { const u = 5 - signal; prompter.eyes(0.9, 0).feel('smile').pose({ head: 0.05 }).update(dt); signaller.feel(u < 0.5 ? 'worry' : 'stern').eyes(u < 0.5 ? -0.9 : 0.9, 0.1).pose({ ...(u > 0.5 ? slap(u - 0.5) : {}), lean: 0.05 }, 2.2).update(dt); }
     if (mode === 'choose') { choosePick += ((mChoose.i ? 1 : -1) - choosePick) * (1 - Math.exp(-dt * 9)); return; }
     if (mode === 'end' && cine) { cine.idle(dt); return; }
     if (mode !== 'fight' && mode !== 'end') return;
@@ -128,7 +126,7 @@ async function boot(): Promise<void> {
   function drawSignal(W: number, H: number): void {
     const u = 5 - signal, k = still ? 1 : 1 - (1 - Math.min(1, u / 0.22)) ** 3, a = Math.min(1, signal / 0.25), tall = W < H, w = tall ? W * 0.56 : Math.min(W * 0.27, H * 0.46), h = w * 0.8, b = Math.max(3, w * 0.014);
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.translate(W * 0.03 + w / 2 - (1 - k) * w * 1.3, H * (tall ? 0.15 : 0.19) + h / 2); c.rotate(-0.035); c.fillStyle = '#160e10'; c.fillRect(-w / 2 - b * 3 + b * 2, -h / 2 - b * 3 + b * 3, w + b * 6, h + b * 6); c.fillRect(-w / 2 - b * 3, -h / 2 - b * 3, w + b * 6, h + b * 6); c.fillStyle = '#f8ead0'; c.fillRect(-w / 2 - b * 2, -h / 2 - b * 2, w + b * 4, h + b * 4);
-    c.beginPath(); c.rect(-w / 2, -h / 2, w, h); c.clip(); c.fillStyle = '#f2a08a'; c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = '#f9d29a'; c.beginPath(); c.arc(w * 0.12, 0, h * 0.42, 0, 7); c.fill(); const m = h / 1.42; for (const [f, x] of [[prompter, -0.5], [signaller, 0.24]] as const) { c.save(); c.translate(x * m, h / 2 + 0.52 * m); c.scale(m, m); f.draw(c); c.restore(); } c.restore();
+    c.beginPath(); c.rect(-w / 2, -h / 2, w, h); c.clip(); c.fillStyle = '#f2a08a'; c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = '#f9d29a'; c.beginPath(); c.arc(w * 0.12, 0, h * 0.42, 0, 7); c.fill(); const m = h / 1.42, v = u - 0.5, beat = v % 0.95, arjuna = u < 0.5 ? 'arjuna_worry' : beat > 0.38 && beat < 0.62 ? 'arjuna_signal_slap' : 'arjuna_signal_raise'; for (const [id, x] of [['krishna_smile', -0.5], [arjuna, 0.24]] as const) { c.save(); c.translate(x * m, h / 2 + 0.52 * m); c.scale(m, m); panel.drawAt(c, id, { x: 0, y: 0, s: 1, flip: false, head: null, vx: 0, sway: 0, bob: 0 }); c.restore(); } c.restore();
   }
   /** Title art, kept to the side that has room for the menu. */
   function drawTitle(): void {
